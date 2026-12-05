@@ -628,8 +628,16 @@ dialog::backdrop {
 dialog .modal-heading {
   margin-bottom: 16px;
 }
-dialog input[type="file"] {
-  font-size: 0.83rem;
+.import-picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.import-picker button {
+  flex: none;
+}
+#import i {
+  color: var(--green);
 }
 .modal-heading h2 {
   font-size: 1.28rem;
@@ -671,14 +679,14 @@ dialog input[type="file"] {
 .asset-name {
   overflow-wrap: anywhere;
 }
-.image-picker,
+.file-picker,
 .image-choice select {
   color: var(--green);
   background-color: var(--mint);
   border-color: #b9d4bf;
   cursor: pointer;
 }
-.image-picker:hover,
+.file-picker:hover,
 .image-choice select:hover {
   background-color: #dcecdc;
   border-color: #89ad93;

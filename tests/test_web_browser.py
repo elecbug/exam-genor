@@ -160,10 +160,13 @@ class BrowserTests(unittest.TestCase):
 
             page.locator("#import").click()
             modal.get_by_label("파일 종류").select_option("questions")
-            modal.get_by_label("구성 파일").set_input_files({
+            with page.expect_file_chooser() as file_chooser:
+                modal.get_by_role("button", name="파일 선택").press("Enter")
+            file_chooser.value.set_files({
                 "name": "old-bank.data", "mimeType": "text/plain",
                 "buffer": b'{"prompt":"Trial one"}\n{"prompt":"Trial two"}',
             })
+            expect(modal.get_by_role("status")).to_have_text("old-bank.data")
             modal.get_by_role("button", name="불러오기", exact=True).click()
             expect(page.get_by_label("문제", exact=True)).to_have_value("Trial one")
             page.get_by_text("본문 블록", exact=True).click()

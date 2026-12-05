@@ -10,6 +10,8 @@ const paths = {
   save: "M4 3h13l4 4v14H3V3zm3 0v6h9V3M7 21v-8h10v8",
   print: "M7 8V3h10v5M7 17H3V9h18v8h-4M7 14h10v7H7zM17 11h1",
   folder: "M3 6h7l2 3h9v11H3z",
+  "folder-open":
+    "M3 17V6a2 2 0 0 1 2-2h4l2.5 3H17a2 2 0 0 1 2 2v1M5 20a2 2 0 0 1-1.9-2.6l1.8-6A2 2 0 0 1 6.8 10h13.1a1.5 1.5 0 0 1 1.4 2l-2.1 6.6a2 2 0 0 1-1.9 1.4Z",
   book: "M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3zM12 6v14",
   user: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21a8 8 0 0 1 16 0",
   info: "M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6",

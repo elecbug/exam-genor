@@ -729,7 +729,7 @@ function figuresForm(c) {
         "div",
         { class: "panel-title" },
         heading("이미지 파일", "image"),
-        btn("이미지 선택", () => input.click(), "upload", "btn image-picker"),
+        btn("이미지 선택", () => input.click(), "upload", "btn file-picker"),
       ),
       input,
       ...Object.keys(c.p.figures).map((name) =>

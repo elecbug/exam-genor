@@ -616,7 +616,15 @@ function transfer(importing) {
     key = v;
     filename.textContent = baseName() + "." + parts[key][1];
   });
-  const input = el("input", { type: "file", "aria-label": "구성 파일" });
+  const selectedName = el("span", { class: "muted asset-name", role: "status" });
+  const input = el("input", {
+    type: "file",
+    hidden: true,
+    "aria-label": "구성 파일",
+    onchange: () => {
+      selectedName.textContent = input.files[0]?.name ?? "";
+    },
+  });
   const go = btn(
     importing ? "불러오기" : "내려받기",
     action(async () => {
@@ -662,13 +670,21 @@ function transfer(importing) {
         modal.close();
       }
     }),
-    importing ? "upload" : "download",
+    importing ? "folder-open" : "download",
     "primary",
   );
   showDialog(
     importing ? "구성 불러오기" : "구성 내보내기",
     type,
-    importing ? input : filename,
+    importing
+      ? el(
+          "div",
+          { class: "import-picker" },
+          input,
+          btn("파일 선택", () => input.click(), "folder-open", "btn file-picker"),
+          selectedName,
+        )
+      : filename,
     go,
   );
 }

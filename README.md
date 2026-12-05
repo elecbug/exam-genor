@@ -27,9 +27,9 @@ Open [the editor on port 8800](http://localhost:8800). The container runs Gunico
 | Selection blueprint | `<title>.blueprint.json` |
 | Selection and output settings | `<title>.settings.json` |
 
-Accounts, password hashes, revocable sessions and private projects persist in SQLite inside the Compose volume `workspace`, mounted at `/data`. `docker compose down` preserves the volume. For an HTTPS deployment, terminate TLS at a reverse proxy and set `EXAM_COOKIE_SECURE=1` when starting Compose. The service exposes a readiness endpoint at `/health`.
+Accounts, password hashes, session token hashes and saved projects (including their images) share the SQLite database at `/data/workspace.sqlite3` inside the container. Compose mounts the named volume `workspace` at `/data`, so the data survives a container rebuild or `docker compose down`. With the default project name, run `docker volume inspect --format '{{ .Mountpoint }}' exam-genor_workspace` to locate the volume on the Docker host. The browser holds the login token in the HttpOnly cookie `exam_session` for up to seven days. For an HTTPS deployment, terminate TLS at a reverse proxy and set `EXAM_COOKIE_SECURE=1` when starting Compose. The service exposes a readiness endpoint at `/health`.
 
-For local development without Docker, install the web extra and run the same WSGI application. Set `EXAM_DATA_DIR` to choose the database directory.
+For local development without Docker, install the web extra and run the same WSGI application. The database defaults to `~/.local/share/exam-genor/workspace.sqlite3`. Set `EXAM_DATA_DIR` to choose its directory.
 
 ```sh
 python -m pip install -e '.[web]'
