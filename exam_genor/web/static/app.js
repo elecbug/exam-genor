@@ -18,11 +18,15 @@ let account = null,
   saveBusy = false;
 let pages = [],
   page = 0,
+  previewZoom = 100,
   previewVersion = 0,
   previewTimer,
   noticeTimer,
   requestController;
 const modal = $("modal");
+const minZoom = 50,
+  maxZoom = 250,
+  zoomStep = 25;
 const parts = {
   project: ["전체 프로젝트", "project.json"],
   metadata: ["시험 정보", "meta.json"],
@@ -266,14 +270,56 @@ function draw() {
   }
   icons(editor);
 }
+function updateZoomControls() {
+  const has = pages.length > 0;
+  $("zoom-out").disabled = !has || previewZoom <= minZoom;
+  $("zoom-in").disabled = !has || previewZoom >= maxZoom;
+  $("zoom-fit").disabled = !has;
+  $("zoom-fit").textContent = previewZoom + "%";
+  $("zoom-fit").setAttribute(
+    "aria-label",
+    "페이지 맞춤 (현재 " + previewZoom + "%)",
+  );
+  $("paper-scroll").style.setProperty(
+    "--paper-scale",
+    String(previewZoom / 100),
+  );
+}
+function setZoom(percent) {
+  if (!pages.length) return;
+  const viewport = $("paper-scroll");
+  const paper = $("paper");
+  const before = paper.getBoundingClientRect();
+  const bounds = viewport.getBoundingClientRect();
+  const centerX = bounds.left + viewport.clientWidth / 2;
+  const centerY = bounds.top + viewport.clientHeight / 2;
+  previewZoom = Math.min(maxZoom, Math.max(minZoom, percent));
+  updateZoomControls();
+  if (previewZoom === 100 || !before.width || !before.height) {
+    viewport.scrollTo(0, 0);
+    return;
+  }
+  // Keep the same point on the paper at the center of the reading area.
+  const after = paper.getBoundingClientRect();
+  viewport.scrollBy(
+    after.left +
+      ((centerX - before.left) * after.width) / before.width -
+      centerX,
+    after.top +
+      ((centerY - before.top) * after.height) / before.height -
+      centerY,
+  );
+}
 function displayPage() {
   const has = pages.length > 0;
+  $("paper-scroll").hidden = !has;
   $("paper").hidden = !has;
   if (has) $("paper").src = "data:image/png;base64," + pages[page];
   else $("paper").removeAttribute("src");
   $("page-num").textContent = has ? page + 1 + " / " + pages.length : "—";
   $("prev").disabled = page === 0;
   $("next").disabled = page >= pages.length - 1;
+  updateZoomControls();
 }
 function schedulePreview(delay = 950) {
   const version = ++previewVersion;
@@ -334,6 +380,7 @@ function replaceProject(data, id = null, rev = null) {
   raw = false;
   pages = [];
   page = 0;
+  previewZoom = 100;
   displayPage();
   buildNav();
   draw();
@@ -720,16 +767,21 @@ async function init() {
     refresh: () => {
       if (commitRaw()) schedulePreview(0);
     },
+    "zoom-out": () => setZoom(previewZoom - zoomStep),
+    "zoom-in": () => setZoom(previewZoom + zoomStep),
+    "zoom-fit": () => setZoom(100),
     prev: () => {
       if (page > 0) {
         page--;
         displayPage();
+        $("paper-scroll").scrollTo(0, 0);
       }
     },
     next: () => {
       if (page + 1 < pages.length) {
         page++;
         displayPage();
+        $("paper-scroll").scrollTo(0, 0);
       }
     },
     "close-modal": () => modal.close(),

@@ -506,27 +506,60 @@ details.editor-box {
   font-size: 0.85rem;
   color: var(--muted);
 }
-.preview-tools span:last-child {
+.preview-tools .paper-size {
   font: 600 0.78rem/1.5 monospace;
   padding: 2px 8px;
   border: 1px solid var(--border);
   border-radius: 5px;
 }
+.preview-zoom {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.preview-zoom .icon-button {
+  font-size: 1.1rem;
+}
+#zoom-fit {
+  min-width: 5ch;
+  min-height: 33px;
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+#zoom-fit:hover {
+  background: var(--mint);
+}
 .paper-area {
   position: relative;
+  container-type: inline-size;
+  --paper-padding: clamp(14px, 1.6vw, 24px);
   min-height: 220px;
   background-color: #e8ece6;
   background-image: radial-gradient(#bac5ba 0.8px, transparent 0.85px);
   background-size: 11px 11px;
-  padding: clamp(14px, 1.6vw, 24px);
   display: grid;
   place-items: center;
   border-block: 1px solid var(--border);
 }
+#paper-scroll {
+  --fit-width: calc(100cqw - 2 * var(--paper-padding));
+  width: 100%;
+  height: calc(var(--fit-width) * 297 / 210 + 2 * var(--paper-padding));
+  overflow: auto;
+  display: flex;
+}
+.paper-frame {
+  flex: none;
+  box-sizing: content-box;
+  margin: auto;
+  padding: var(--paper-padding);
+  width: calc(var(--fit-width) * var(--paper-scale, 1));
+}
 #paper {
   display: block;
   width: 100%;
-  height: auto;
+  aspect-ratio: 210 / 297;
   box-shadow: 0 2px 8px #23372629;
 }
 #paper[hidden],
@@ -542,7 +575,7 @@ details.editor-box {
   overflow-wrap: anywhere;
   max-width: 95%;
 }
-#paper:not([hidden]) + #preview-note {
+#paper-scroll:not([hidden]) + #preview-note {
   position: absolute;
   bottom: 8px;
 }
@@ -837,7 +870,7 @@ dialog input[type="file"] {
     gap: 12px 10px;
   }
   .paper-area {
-    padding: 18px;
+    --paper-padding: 18px;
   }
   #notice {
     min-width: max-content;
@@ -859,10 +892,11 @@ select {
   background-position: right 11px center;
 }
 @media (min-width: 901px) {
-  #paper {
-    width: auto;
-    max-width: 100%;
-    max-height: calc(100dvh - 262px);
+  #paper-scroll {
+    --fit-width: min(
+      calc(100cqw - 2 * var(--paper-padding)),
+      max(140px, calc((100dvh - 262px) * 210 / 297))
+    );
   }
 }
 @media (min-width: 901px) and (max-width: 1150px) {

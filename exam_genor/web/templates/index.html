@@ -76,10 +76,49 @@
           </div>
           <div class="preview-card">
             <div class="preview-tools">
-              <span id="preview-kind">시험지</span><span>A4</span>
+              <span id="preview-kind">시험지</span>
+              <div class="preview-zoom" role="group" aria-label="미리보기 배율">
+                <button
+                  id="zoom-out"
+                  class="icon-button"
+                  title="축소"
+                  aria-label="축소"
+                  disabled
+                >
+                  −
+                </button>
+                <button
+                  id="zoom-fit"
+                  title="페이지 맞춤 (100%)"
+                  aria-label="페이지 맞춤"
+                  disabled
+                >
+                  100%
+                </button>
+                <button
+                  id="zoom-in"
+                  class="icon-button"
+                  title="확대"
+                  aria-label="확대"
+                  disabled
+                >
+                  +
+                </button>
+              </div>
+              <span class="paper-size">A4</span>
             </div>
             <div class="paper-area" id="paper-area">
-              <img id="paper" alt="생성된 시험지 미리보기" hidden />
+              <div
+                id="paper-scroll"
+                tabindex="0"
+                role="region"
+                aria-label="미리보기 페이지"
+                hidden
+              >
+                <div class="paper-frame">
+                  <img id="paper" alt="생성된 시험지 미리보기" hidden />
+                </div>
+              </div>
               <p id="preview-note" role="status">미리보기 준비 중…</p>
             </div>
             <div class="pager">

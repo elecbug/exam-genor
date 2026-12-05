@@ -63,7 +63,7 @@ def run_project(payload, action):
         abort(400, "출제 또는 출력 형식을 확인하세요.")
     dpi = numeric(settings, "dpi", 36, 300) or 180
     if action == "preview":
-        fmt, dpi = "png", 85
+        fmt, dpi = "png", 150
         if document == "bundle":
             document = "exam"
     with TemporaryDirectory(prefix="exam-web-") as tmp:

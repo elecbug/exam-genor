@@ -34,6 +34,61 @@ def workspace_page():
 @unittest.skipUnless(os.environ.get("EXAM_BROWSER_BIN") and find_spec("playwright") and find_spec("flask"),
                      "browser integration requires Playwright and EXAM_BROWSER_BIN")
 class BrowserTests(unittest.TestCase):
+    def test_preview_zoom_fits_scrolls_and_survives_page_changes(self):
+        from playwright.sync_api import expect
+
+        with workspace_page() as page:
+            requests = []
+            page.on("request", lambda r: requests.append(r.url) if r.url.endswith("/render/preview") else None)
+            page.get_by_role("navigation").get_by_role("button", name="문제은행").click()
+            page.locator("#raw-mode").click()
+            page.locator("#raw-text").fill(json.dumps([
+                {"prompt": "Page one"}, {"prompt": "Page two", "page_break_before": True},
+            ]))
+            page.get_by_role("button", name="JSON 적용").click()
+            expect(page.locator("#page-num")).to_have_text("1 / 2")
+            paper = page.locator("#paper")
+            viewport = page.locator("#paper-scroll")
+            zoom_in = page.get_by_role("button", name="확대", exact=True)
+            zoom_out = page.get_by_role("button", name="축소", exact=True)
+            fit = page.locator("#zoom-fit")
+            for width, height in [(1440, 900), (390, 844)]:
+                with self.subTest(width=width):
+                    page.set_viewport_size({"width": width, "height": height})
+                    original = paper.bounding_box()["width"]
+                    viewport_height = viewport.bounding_box()["height"]
+                    render_count = len(requests)
+                    for _ in range(6):
+                        zoom_in.click()
+                    expect(fit).to_have_text("250%")
+                    expect(zoom_in).to_be_disabled()
+                    self.assertAlmostEqual(paper.bounding_box()["width"], 2.5 * original, delta=1)
+                    self.assertAlmostEqual(viewport.bounding_box()["height"], viewport_height, delta=1)
+                    viewport.evaluate("el => el.scrollTo(el.scrollWidth, el.scrollHeight)")
+                    right, bottom = viewport.evaluate("el => [el.scrollLeft, el.scrollTop]")
+                    self.assertGreater(min(right, bottom), 0)
+                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                    page.locator("#next").click()
+                    expect(page.locator("#page-num")).to_have_text("2 / 2")
+                    expect(fit).to_have_text("250%")
+                    self.assertEqual(viewport.evaluate("el => el.scrollTop"), 0)
+                    page.locator("#prev").click()
+                    fit.click()
+                    zoom_out.click()
+                    zoom_out.click()
+                    expect(fit).to_have_text("50%")
+                    expect(zoom_out).to_be_disabled()
+                    self.assertAlmostEqual(paper.bounding_box()["width"], original / 2, delta=1)
+                    fit.click()
+                    expect(fit).to_have_text("100%")
+                    self.assertAlmostEqual(paper.bounding_box()["width"], original, delta=1)
+                    self.assertEqual(len(requests), render_count)
+            zoom_in.click()
+            with page.expect_response("**/api/render/preview"):
+                page.locator("#refresh").click()
+            expect(page.locator("#preview-note")).to_be_hidden()
+            expect(fit).to_have_text("125%")
+
     def test_markdown_editing_shortcuts_and_formula_round_trip(self):
         from playwright.sync_api import expect
 
