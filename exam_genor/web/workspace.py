@@ -5,13 +5,60 @@ import binascii
 import io
 import json
 import os
+import re
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 
 from flask import abort, jsonify, send_file
+from werkzeug.exceptions import BadRequest, UnprocessableEntity
+
+from ..bank import ExamError
+from ..style import resolve_style
+
+
+class RenderInputError(UnprocessableEntity):
+    """A content error for which the editor can still offer a printable form."""
+
+
+def render_message(stderr):
+    detail = next((line.removeprefix("worker.py: ") for line in stderr.splitlines()
+                   if line.startswith("worker.py: ")), "")
+    if not detail:
+        return "문항과 출력 설정을 확인하세요."
+    if " is not a file inside " in detail:
+        return "문항에 지정한 이미지 파일을 확인하세요."
+    if detail.startswith(("range ", "invalid range ")):
+        return "출제 범위에 문제은행에 있는 문항 번호를 입력하세요."
+    if detail.startswith("random count exceeds"):
+        return "무작위 출제 수가 문제은행의 문항 수보다 큽니다."
+    if detail.startswith("expected ") and "points" in detail:
+        return "출제 설정의 문항 수와 예상 총점을 확인하세요."
+    if detail.startswith(("quota ", "quotas ")):
+        return "출제 조건에 맞는 문항이 있는지 조건과 개수를 확인하세요."
+    question = re.match(r"exam\.questions\.jsonl:(\d+): (.*)", detail)
+    if question:
+        field = question[2].split(" ", 1)[0].rstrip(":")
+        messages = {"prompt": "문제 내용을 입력하세요.", "choices": "선택지에 내용을 입력하세요.",
+                    "answer": "정답이 문항 형식과 선택지 번호에 맞는지 확인하세요."}
+        block = re.match(r"blocks\[(\d+)\]", field)
+        message = (f"{int(block[1]) + 1}번째 본문 블록을 확인하세요." if block else
+                   messages.get(field, f"입력값을 확인하세요 ({field})."))
+        return f"{question[1]}번 문항 · {message}"
+    if detail.startswith("exam.meta.json:"):
+        return "시험 정보의 입력값을 확인하세요 (" + detail.split(": ", 1)[1].split(" ", 1)[0] + ")."
+    if detail.startswith("exam.style.json:"):
+        return "스타일의 항목과 여백, 글자 크기 설정을 확인하세요."
+    if detail.startswith("exam.blueprint.json:"):
+        return "출제 조건표의 항목과 예상 총점을 확인하세요."
+    if "invalid math" in detail:
+        return "수식의 LaTeX 표기를 확인하세요."
+    if "passage_id" in detail:
+        return "문항에서 지정한 공통 지문 ID를 확인하세요."
+    return "문항과 출력 설정을 확인하세요."
 
 
 def project_data(data):
@@ -27,7 +74,7 @@ def project_data(data):
     bank = data.get("questions")
     if not isinstance(bank, list) or len(bank) > 500 or not all(isinstance(q, dict) for q in bank):
         abort(400, "문제은행은 최대 500개 문항의 배열이어야 합니다.")
-    if not isinstance(data["metadata"].get("title", ""), str):
+    if data["metadata"].get("title") is not None and not isinstance(data["metadata"]["title"], str):
         abort(400, "시험지 제목은 문자열이어야 합니다.")
     if len(data["figures"]) > 100:
         abort(400, "이미지는 프로젝트당 100개까지 사용할 수 있습니다.")
@@ -51,8 +98,52 @@ def numeric(settings, key, minimum, maximum, required=False):
     return value
 
 
+def blank_header(meta):
+    header = {key: meta[key] for key in ("title", "subject", "organization", "date", "instructions")
+              if isinstance(meta.get(key), str)}
+    if meta.get("language") in ("ko", "en"):
+        header["language"] = meta["language"]
+    if type(meta.get("duration_minutes")) is int and meta["duration_minutes"] > 0:
+        header["duration_minutes"] = meta["duration_minutes"]
+    fields = meta.get("candidate_fields")
+    if isinstance(fields, list):
+        header["candidate_fields"] = [label for label in fields if isinstance(label, str) and label.strip()]
+    return header
+
+
 def run_project(payload, action):
     data = project_data(payload.get("project"))
+    deadline = time.monotonic() + 50
+    try:
+        return _render(data, action, deadline)
+    except (RenderInputError, BadRequest) as error:
+        if action == "check" or payload.get("allow_blank") is not True:
+            raise
+        reason = error.description
+
+    settings = data["settings"]
+    # Keep the requested artifact type when bypassing question selection.
+    blank_settings = {}
+    if settings.get("document") in ("exam", "answer-key", "answer-sheet", "bundle"):
+        blank_settings["document"] = settings["document"]
+    if settings.get("format") in ("pdf", "png"):
+        blank_settings["format"] = settings["format"]
+    if type(settings.get("dpi")) is int and 36 <= settings["dpi"] <= 300:
+        blank_settings["dpi"] = settings["dpi"]
+    blank = {**data, "questions": [], "blueprint": {}, "figures": {}, "settings": blank_settings,
+             "metadata": blank_header(data["metadata"])}
+    try:
+        resolve_style(blank["style"])
+    except ExamError:
+        blank["style"] = {}
+    try:
+        return _render(blank, action, deadline, warning=reason)
+    except RenderInputError:
+        # An invalid header (for example an unfinished formula) can also prevent typesetting.
+        return _render({**blank, "metadata": {}, "style": {}}, action, deadline, warning=reason)
+
+
+def _render(data, action, deadline, warning=None):
     settings = data["settings"]
     mode = settings.get("mode", "all")
     document = settings.get("document", "exam")
@@ -99,12 +190,14 @@ def run_project(payload, action):
         try:
             env = {**os.environ, "RAYON_NUM_THREADS": "2",
                    "PYTHONPATH": str(Path(__file__).resolve().parents[2])}
-            process = subprocess.run(cmd, cwd=root, capture_output=True, timeout=50, env=env)
+            process = subprocess.run(cmd, cwd=root, capture_output=True,
+                                     timeout=max(0, deadline - time.monotonic()), env=env)
         except subprocess.TimeoutExpired:
             abort(422, "생성 시간이 초과되었습니다. 문항 수나 해상도를 줄여 주세요.")
+        if process.returncode == 2:
+            raise RenderInputError(render_message(process.stderr.decode(errors="replace")))
         if process.returncode:
-            message = process.stderr.decode(errors="replace").strip()
-            abort(422, message[-1500:] or "문서 생성 한도를 초과했습니다.")
+            abort(422, "문서를 생성할 수 없습니다. 문항 수나 해상도를 줄여 주세요.")
         if action == "check":
             return jsonify(json.loads(process.stdout))
         result = root / "result"
@@ -113,13 +206,18 @@ def run_project(payload, action):
         if sum(p.stat().st_size for p in files) > 64 * 1024**2:
             abort(422, "출력 용량을 초과했습니다. 해상도를 줄여 주세요.")
         if action == "preview":
-            return jsonify(pages=[base64.b64encode(p.read_bytes()).decode("ascii") for p in files])
+            return jsonify(pages=[base64.b64encode(p.read_bytes()).decode("ascii") for p in files], warning=warning)
+        name = document + (".blank" if warning else "")
         if result.is_file():
-            return send_file(io.BytesIO(result.read_bytes()), mimetype="application/pdf",
-                             as_attachment=True, download_name=f"{document}.pdf")
-        buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            for path in files:
-                archive.write(path, path.relative_to(result))
-        buffer.seek(0)
-        return send_file(buffer, mimetype="application/zip", as_attachment=True, download_name=f"{document}.zip")
+            response = send_file(io.BytesIO(result.read_bytes()), mimetype="application/pdf",
+                                 as_attachment=True, download_name=f"{name}.pdf")
+        else:
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+                for path in files:
+                    archive.write(path, path.relative_to(result))
+            buffer.seek(0)
+            response = send_file(buffer, mimetype="application/zip", as_attachment=True, download_name=f"{name}.zip")
+        if warning:
+            response.headers["X-Exam-Blank-Template"] = "1"
+        return response

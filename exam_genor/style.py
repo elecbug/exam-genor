@@ -56,16 +56,21 @@ def _validate_value(group, key, value, location):
 
 
 def read_style(path=None):
+    return resolve_style(read_json_object(path) if path is not None else {}, path)
+
+
+def resolve_style(overrides, source="style"):
+    """Validate a partial stylesheet and merge it with the print defaults."""
+    if not isinstance(overrides, dict):
+        raise ExamError(f"{source}: expected a JSON object")
     style = {group: settings.copy() for group, settings in DEFAULT_STYLE.items()}
-    if path is None:
-        return style
-    for group, overrides in read_json_object(path).items():
+    for group, settings in overrides.items():
         if group not in style:
-            raise ExamError(f"{path}: unknown style group {group!r}")
-        if not isinstance(overrides, dict):
-            raise ExamError(f"{path}: {group} must be a JSON object")
-        for key, value in overrides.items():
-            location = f"{path}: {group}.{key}"
+            raise ExamError(f"{source}: unknown style group {group!r}")
+        if not isinstance(settings, dict):
+            raise ExamError(f"{source}: {group} must be a JSON object")
+        for key, value in settings.items():
+            location = f"{source}: {group}.{key}"
             if key not in style[group]:
                 raise ExamError(f"{location} is an unknown style setting")
             _validate_value(group, key, value, location)
@@ -74,7 +79,7 @@ def read_style(path=None):
     margins = style["margins_mm"]
     gutter = style["spacing_mm"]["columns"] if style["layout"]["columns"] == 2 else 0
     if margins["left"] + margins["right"] + gutter >= 210:
-        raise ExamError(f"{path}: horizontal margins and active gutters must total less than 210 mm")
+        raise ExamError(f"{source}: horizontal margins and active gutters must total less than 210 mm")
     if margins["top"] + margins["bottom"] >= 297:
-        raise ExamError(f"{path}: top and bottom margins must total less than 297 mm")
+        raise ExamError(f"{source}: top and bottom margins must total less than 297 mm")
     return style

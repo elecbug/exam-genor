@@ -17,6 +17,7 @@ Open [the editor on port 8800](http://localhost:8800). The container runs Gunico
 - The preview renders the actual exam. Use **−** and **+** to zoom from 50% to 250%, then scroll to inspect the page. Click the percentage to fit the whole page again. **시험지 생성** downloads the selected PDF, a ZIP of PNG pages, or a ZIP of all three documents. The selection panel includes the generator’s count and score check. Random and blueprint draws use seed 17 when the web seed field is empty so the preview and download agree.
 - **불러오기** and **내보내기** work with a portable project or one configuration at a time. A full project includes metadata, the bank, style, blueprint, output settings and Base64-encoded figures. Filenames can be arbitrary on import; select the file’s content type. Export uses the exam title and a type marker.
 - To save a private draft, choose **저장**, then sign in or create an account. **내 프로젝트** opens saved drafts for the signed-in account. Saving includes uploaded figures. If two tabs edit the same revision, a conflicting save is rejected and the current draft can still be exported.
+- To reuse a stylesheet, open **스타일 → 내 스타일 템플릿**, enter a name and choose **현재 스타일 저장**. From another project, select the saved template and choose **적용**. This copies its settings into the project, including future exports. You can update or delete a template independently of the projects that used it. Templates are private to each account and persist in the same SQLite volume as projects.
 
 | Content | Default export filename |
 | --- | --- |
@@ -146,7 +147,7 @@ Hidden fields and answer lines release their space. When every field in a header
 
 ## Metadata JSON
 
-Save the metadata as a single UTF-8 JSON object. Only `title` is required. The following example prints two labeled spaces for candidate information and uses English labels for time and point values.
+Save the metadata as a single UTF-8 JSON object. An empty object is valid. A missing, null or blank `title` leaves the printed title empty. The following example prints two labeled spaces for candidate information and uses English labels for time and point values.
 
 ```json
 {
@@ -171,6 +172,8 @@ Write one JSON object per line in a UTF-8 file. Use `\n` inside a JSON string fo
 
 To print a blank exam form, use an empty JSONL file with the default whole-bank selection, or choose **새 시험지 → 빈 시험지** in the web editor. The preview, PDF and PNG use the same header, candidate fields, column divider and footer settings as a populated exam.
 
+While drafting, a question with an empty prompt still prints its number and available content. If an input error prevents the editor from assembling the exam, the preview identifies the problem and shows a zero-question form. Downloads of this fallback include `.blank` in the filename and retain the selected output format. The editor uses the project's printable metadata and stylesheet where possible. **출제 결과 확인** and CLI `--check` still validate the actual questions and selection.
+
 ```jsonl
 {"prompt":"Which object orbits Earth?","choices":["The Moon","The Sun","Mars"],"points":2}
 {"prompt":"When was the shadow shortest? Explain your reasoning.","passage":"09:00 — 82 cm\n12:00 — 34 cm\n15:00 — 71 cm","answer_lines":3,"points":4}
@@ -178,7 +181,7 @@ To print a blank exam form, use an empty JSONL file with the default whole-bank 
 
 | Field | Type | Printed content |
 | --- | --- | --- |
-| `prompt` | Nonempty string, required | Question text |
+| `prompt` | String | Question text. May be blank during layout. The selection check requires a nonempty prompt. |
 | `passage` | String | Reading or observation below the prompt |
 | `figures` | Array of filenames or image objects | Centered images below the prompt and passage, before the choices |
 | `choices` | Array of nonempty strings | Numbered options in the supplied order |

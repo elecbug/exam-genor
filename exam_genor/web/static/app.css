@@ -612,6 +612,9 @@ details.editor-box {
   display: grid;
   gap: 14px;
 }
+#style-template-tools {
+  margin-bottom: 12px;
+}
 dialog {
   width: min(470px, 94vw);
   max-height: 85dvh;

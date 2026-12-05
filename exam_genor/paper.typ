@@ -72,7 +72,8 @@
 #let prose(value) = if type(value) == str { text(value) } else { inline-parts(value.parts) }
 #let prompt-text(value) = text(weight: if type(value) == str { "bold" } else { "regular" }, prose(value))
 
-#set document(title: if type(meta.title) == str { meta.title } else { meta.title.plain }) if show-field.title
+#let has-title = show-field.title and meta.title != ""
+#set document(title: if type(meta.title) == str { meta.title } else { meta.title.plain }) if has-title
 #set text(font: sans, size: style.font_size_pt.body * 1pt, fill: ink, lang: meta.language)
 #set par(leading: 0.62em)
 #set block(spacing: 6pt)
@@ -129,7 +130,7 @@
     )
     v(2.5mm)
   }
-  if has-banner or show-field.title or has-details or instructions != "" or document-kind != "exam" {
+  if has-banner or has-title or has-details or instructions != "" or document-kind != "exam" {
     line(length: 100%, stroke: 1.5pt + accent)
     v(3mm)
     if document-kind != "exam" {
@@ -138,7 +139,7 @@
       } else { if ko { "학생용 답안지" } else { "Student answer sheet" } })
       v(2mm)
     }
-    if show-field.title {
+    if has-title {
       aligned(style.alignment.title,
         text(font: serif, size: style.font_size_pt.title * 1pt, weight: "bold", prose(meta.title)))
       v(3mm)

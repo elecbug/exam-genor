@@ -83,7 +83,10 @@ async function api(path, method = "GET", data, signal) {
       info.error || "요청을 완료하지 못했습니다 (" + response.status + ").",
     );
     error.status = response.status;
-    if (response.status === 401 && path.startsWith("projects")) {
+    if (
+      response.status === 401 &&
+      (path.startsWith("projects") || path.startsWith("style-templates"))
+    ) {
       account = null;
       if (project) updateHeader();
     }
@@ -102,7 +105,7 @@ function shape(p) {
   for (const k of ["metadata", "style", "settings", "blueprint", "figures"])
     if (!p[k] || typeof p[k] !== "object" || Array.isArray(p[k]))
       throw Error(k + " 항목은 객체여야 합니다.");
-  if ("title" in p.metadata && typeof p.metadata.title !== "string")
+  if (p.metadata.title != null && typeof p.metadata.title !== "string")
     throw Error("시험지 제목은 문자열이어야 합니다.");
   return p;
 }
@@ -115,7 +118,8 @@ function baseName() {
   );
 }
 function updateHeader() {
-  $("project-title").textContent = project.metadata.title || "제목 없는 시험지";
+  $("project-title").textContent =
+    project.metadata.title?.trim() || "제목 없는 시험지";
   $("save-state").textContent = dirty
     ? "변경됨"
     : projectId
@@ -220,6 +224,7 @@ function draw() {
           )
         : new Set();
   editor.dataset.tab = tab;
+  $("style-template-tools").hidden = tab !== "style";
   $("tab-title").textContent = tabs.find((t) => t[0] === tab)[1];
   $("form-mode").setAttribute("aria-pressed", String(!raw));
   $("raw-mode").setAttribute("aria-pressed", String(raw));
@@ -335,7 +340,7 @@ async function preview(version) {
     const response = await api(
       "render/preview",
       "POST",
-      { project },
+      { project, allow_blank: true },
       requestController.signal,
     );
     const result = await response.json();
@@ -349,7 +354,9 @@ async function preview(version) {
           ? "exam"
           : project.settings.document
       ] || "시험지";
-    $("preview-note").hidden = true;
+    $("preview-note").hidden = !result.warning;
+    if (result.warning)
+      $("preview-note").textContent = "빈 양식 미리보기 · " + result.warning;
   } catch (e) {
     if (version !== previewVersion || e.name === "AbortError") return;
     pages = [];
@@ -569,7 +576,7 @@ function newDialog() {
     const data = structuredClone(sample);
     if (blank) {
       Object.assign(data, {
-        metadata: { title: "새 시험지", language: "ko" },
+        metadata: { language: "ko" },
         questions: [],
         style: {},
         blueprint: { quotas: [] },
@@ -584,6 +591,121 @@ function newDialog() {
     btn("빈 시험지", () => start(true), "plus"),
     btn("예제에서 시작", () => start(false), "book"),
   );
+}
+async function styleTemplates() {
+  if (!commitRaw()) return;
+  if (!account) {
+    authDialog(styleTemplates);
+    return;
+  }
+  const loading = el("p", { class: "muted" }, "불러오는 중…");
+  showDialog("내 스타일 템플릿", loading);
+  let templates;
+  try {
+    ({ templates } = await (await api("style-templates")).json());
+  } catch (error) {
+    if (error.status === 401 && modal.open && loading.isConnected) {
+      authDialog(styleTemplates);
+      return;
+    }
+    throw error;
+  }
+  if (!modal.open || !loading.isConnected) return;
+  const content = [];
+  if (templates.length) {
+    let selected;
+    const choose = field(
+      "저장된 템플릿",
+      "",
+      (id) => {
+        selected = templates.find((item) => item.id === id);
+        for (const button of buttons) button.disabled = !selected;
+      },
+      {
+        choices: [["", "템플릿 선택"], ...templates.map((t) => [t.id, t.name])],
+      },
+    );
+    const buttons = [
+      btn(
+        "적용",
+        action(async () => {
+          const template = await (
+            await api("style-templates/" + selected.id)
+          ).json();
+          if (!modal.open || !choose.isConnected) return;
+          project.style = template.style;
+          touch();
+          draw();
+          modal.close();
+          note("‘" + template.name + "’ 스타일을 적용했습니다.");
+        }),
+        "check",
+        "primary",
+      ),
+      btn(
+        "현재 스타일로 갱신",
+        action(async () => {
+          if (
+            !confirm(
+              "‘" + selected.name + "’ 템플릿을 현재 스타일로 갱신할까요?",
+            )
+          )
+            return;
+          await api("style-templates/" + selected.id, "PUT", {
+            style: project.style,
+            revision: selected.revision,
+          });
+          if (modal.open && choose.isConnected) modal.close();
+          note("스타일 템플릿을 갱신했습니다.");
+        }),
+        "save",
+      ),
+      btn(
+        "삭제",
+        action(async () => {
+          if (!confirm("‘" + selected.name + "’ 템플릿을 삭제할까요?")) return;
+          await api("style-templates/" + selected.id, "DELETE", {
+            revision: selected.revision,
+          });
+          if (modal.open && choose.isConnected) await styleTemplates();
+        }),
+        "trash",
+      ),
+    ];
+    for (const button of buttons) button.disabled = true;
+    content.push(choose, el("div", { class: "toolbar" }, ...buttons));
+  }
+  const name = el("input", { maxLength: 80, required: true });
+  const form = el(
+    "form",
+    { class: "stack" },
+    el("label", { class: "field" }, el("span", {}, "새 템플릿 이름"), name),
+    el(
+      "button",
+      { type: "submit", class: "btn" },
+      icon("save"),
+      "현재 스타일 저장",
+    ),
+  );
+  form.addEventListener(
+    "submit",
+    action(async (event) => {
+      event.preventDefault();
+      const submit = form.querySelector("button");
+      submit.disabled = true;
+      try {
+        await api("style-templates", "POST", {
+          name: name.value,
+          style: project.style,
+        });
+        if (modal.open && form.isConnected) modal.close();
+        note("스타일 템플릿을 저장했습니다.");
+      } finally {
+        submit.disabled = false;
+      }
+    }),
+  );
+  showDialog("내 스타일 템플릿", ...content, form);
 }
 function choosePart(key, fn) {
   return field("파일 종류", key, fn, {
@@ -616,7 +738,10 @@ function transfer(importing) {
     key = v;
     filename.textContent = baseName() + "." + parts[key][1];
   });
-  const selectedName = el("span", { class: "muted asset-name", role: "status" });
+  const selectedName = el("span", {
+    class: "muted asset-name",
+    role: "status",
+  });
   const input = el("input", {
     type: "file",
     hidden: true,
@@ -681,7 +806,12 @@ function transfer(importing) {
           "div",
           { class: "import-picker" },
           input,
-          btn("파일 선택", () => input.click(), "folder-open", "btn file-picker"),
+          btn(
+            "파일 선택",
+            () => input.click(),
+            "folder-open",
+            "btn file-picker",
+          ),
           selectedName,
         )
       : filename,
@@ -728,17 +858,26 @@ function generate() {
       try {
         const name = baseName(),
           kind = project.settings.document || "exam";
-        const r = await api("render/download", "POST", { project });
+        const r = await api("render/download", "POST", {
+          project,
+          allow_blank: true,
+        });
+        const blank = r.headers.get("X-Exam-Blank-Template") === "1";
         const blob = await r.blob();
         saveFile(
           blob,
           name +
             "." +
             kind +
+            (blank ? ".blank" : "") +
             (r.headers.get("content-type").includes("pdf") ? ".pdf" : ".zip"),
         );
         modal.close();
-        note("다운로드를 시작했습니다.");
+        note(
+          blank
+            ? "출제 내용을 확인하세요. 빈 양식을 내려받았습니다."
+            : "다운로드를 시작했습니다.",
+        );
       } finally {
         go.disabled = false;
         go.textContent = "생성 후 내려받기";
@@ -772,6 +911,7 @@ async function init() {
   const handlers = {
     new: newDialog,
     projects,
+    "style-templates": styleTemplates,
     account: () => authDialog(),
     "project-title": projects,
     save,

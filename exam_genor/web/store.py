@@ -11,6 +11,8 @@ from pathlib import Path
 from flask import Blueprint, abort, current_app, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from ..bank import ExamError
+from ..style import resolve_style
 from .workspace import project_data
 
 
@@ -44,6 +46,11 @@ def init_db(app):
                 body TEXT NOT NULL, revision INTEGER NOT NULL, updated INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS by_owner ON projects(owner, updated DESC);
+            CREATE TABLE IF NOT EXISTS style_templates (
+                id TEXT PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users(id),
+                name TEXT NOT NULL COLLATE NOCASE, style TEXT NOT NULL, revision INTEGER NOT NULL,
+                UNIQUE(owner, name)
+            );
             CREATE TABLE IF NOT EXISTS attempts (address TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
         """)
 
@@ -150,7 +157,7 @@ def project(project_id=None):
     if request.method != "DELETE":
         data = project_data(payload.get("project"))
         body = json.dumps(data, ensure_ascii=False, allow_nan=False)
-        title = data["metadata"].get("title") or "제목 없는 시험지"
+        title = (data["metadata"].get("title") or "").strip() or "제목 없는 시험지"
     with con:
         if project_id is None:
             project_id = secrets.token_hex(12)
@@ -171,3 +178,60 @@ def project(project_id=None):
                 abort(404, "프로젝트를 찾을 수 없습니다.")
             abort(409, "다른 창에서 변경되었습니다. 현재 초안을 내보낸 뒤 다시 불러오세요.")
     return jsonify(id=project_id, revision=revision + 1)
+
+
+def template_style(payload):
+    style = payload.get("style")
+    try:
+        resolve_style(style, "스타일")
+    except ExamError as exc:
+        abort(400, str(exc))
+    return json.dumps(style, ensure_ascii=False, allow_nan=False)
+
+
+@api.route("/style-templates", methods=["GET", "POST"])
+def style_templates():
+    owner = user()["id"]
+    con = db()
+    if request.method == "GET":
+        rows = con.execute("SELECT id,name,revision FROM style_templates WHERE owner=? ORDER BY name", (owner,))
+        return jsonify(templates=[dict(row) for row in rows])
+    payload = request.get_json()
+    name = payload.get("name")
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+        abort(400, "템플릿 이름을 1~80자로 입력하세요.")
+    style = template_style(payload)
+    template_id = secrets.token_hex(12)
+    try:
+        with con:
+            con.execute("INSERT INTO style_templates(id,owner,name,style,revision) VALUES(?,?,?,?,1)",
+                        (template_id, owner, name.strip(), style))
+    except sqlite3.IntegrityError:
+        abort(409, "같은 이름의 템플릿이 있습니다. 다른 이름을 쓰거나 기존 템플릿을 갱신하세요.")
+    return jsonify(id=template_id, name=name.strip(), revision=1), 201
+
+
+@api.route("/style-templates/<template_id>", methods=["GET", "PUT", "DELETE"])
+def style_template(template_id):
+    owner = user()["id"]
+    con = db()
+    row = con.execute("SELECT name,style,revision FROM style_templates WHERE id=? AND owner=?",
+                      (template_id, owner)).fetchone()
+    if row is None:
+        abort(404, "스타일 템플릿을 찾을 수 없습니다.")
+    if request.method == "GET":
+        return jsonify(id=template_id, name=row["name"], style=json.loads(row["style"]), revision=row["revision"])
+    payload = request.get_json()
+    revision = payload.get("revision")
+    if type(revision) is not int:
+        abort(400, "저장 버전이 필요합니다.")
+    key = (template_id, owner, revision)
+    with con:
+        if request.method == "DELETE":
+            result = con.execute("DELETE FROM style_templates WHERE id=? AND owner=? AND revision=?", key)
+        else:
+            result = con.execute("UPDATE style_templates SET style=?, revision=revision+1 "
+                                 "WHERE id=? AND owner=? AND revision=?", (template_style(payload), *key))
+        if not result.rowcount:
+            abort(409, "다른 창에서 변경되었습니다. 템플릿 목록을 다시 열어 주세요.")
+    return jsonify(id=template_id, revision=revision + 1)

@@ -34,6 +34,52 @@ def workspace_page():
 @unittest.skipUnless(os.environ.get("EXAM_BROWSER_BIN") and find_spec("playwright") and find_spec("flask"),
                      "browser integration requires Playwright and EXAM_BROWSER_BIN")
 class BrowserTests(unittest.TestCase):
+    def test_save_and_apply_account_styles_to_an_untitled_form(self):
+        from playwright.sync_api import expect
+
+        with workspace_page() as page:
+            nav = page.get_by_role("navigation")
+            modal = page.locator("#modal")
+            nav.get_by_role("button", name="스타일", exact=True).click()
+            page.locator("#raw-mode").click()
+            style = {"layout": {"columns": 1}, "show": {"points": False}}
+            page.locator("#raw-text").fill(json.dumps(style))
+            page.get_by_role("button", name="내 스타일 템플릿").click()
+            modal.get_by_role("button", name="새 계정 만들기").click()
+            modal.get_by_label("아이디").fill("TemplateWriter")
+            modal.get_by_label("비밀번호 (8자 이상)").fill("example-test-pass")
+            modal.get_by_role("button", name="가입하고 로그인").click()
+            modal.get_by_label("새 템플릿 이름").fill("단답형")
+            modal.get_by_role("button", name="현재 스타일 저장").click()
+            expect(modal).not_to_be_visible()
+
+            page.locator("#new").click()
+            page.once("dialog", lambda dialog: dialog.accept())
+            modal.get_by_role("button", name="빈 시험지").click()
+            expect(page.get_by_label("시험지 제목", exact=True)).to_have_value("")
+            nav.get_by_role("button", name="스타일", exact=True).click()
+            page.get_by_role("button", name="내 스타일 템플릿").click()
+            modal.get_by_label("저장된 템플릿").select_option(label="단답형")
+            modal.get_by_role("button", name="적용", exact=True).click()
+            expect(page.get_by_label("칼럼 수", exact=True)).to_have_value("1")
+            page.locator("#raw-mode").click()
+            self.assertEqual(json.loads(page.locator("#raw-text").input_value()), style)
+            page.locator("#generate").click()
+            with page.expect_download() as download:
+                modal.get_by_role("button", name="생성 후 내려받기").click()
+            self.assertEqual(download.value.suggested_filename, "시험지.exam.pdf")
+            self.assertTrue(download.value.path().read_bytes().startswith(b"%PDF"))
+
+            nav.get_by_role("button", name="문제은행").click()
+            page.locator("#raw-text").fill('[{"prompt":"Draft","choices":[""]}]')
+            page.get_by_role("button", name="JSON 적용").click()
+            expect(page.locator("#preview-note")).to_contain_text("빈 양식 미리보기")
+            expect(page.locator("#paper")).to_be_visible()
+            page.locator("#generate").click()
+            with page.expect_download() as blank:
+                modal.get_by_role("button", name="생성 후 내려받기").click()
+            self.assertEqual(blank.value.suggested_filename, "시험지.exam.blank.pdf")
+
     def test_preview_zoom_fits_scrolls_and_survives_page_changes(self):
         from playwright.sync_api import expect
 

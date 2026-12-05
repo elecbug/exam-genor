@@ -141,9 +141,9 @@ def _answer(record, choices):
 def read_metadata(path):
     record = read_json_object(path)
     try:
-        meta = {"title": _text(record, "title", required=True)}
-        for key in ("organization", "subject", "date", "instructions"):
-            meta[key] = _text(record, key)
+        if record.get("title") is None:
+            record["title"] = ""
+        meta = {key: _text(record, key) for key in ("title", "organization", "subject", "date", "instructions")}
         meta["candidate_fields"] = _string_list(record, "candidate_fields")
         passages = record.get("passages", {})
         if not isinstance(passages, dict):
@@ -171,7 +171,7 @@ def read_metadata(path):
         raise ExamError(f"{path}: {exc}") from exc
 
 
-def read_bank(path):
+def read_bank(path, *, require_prompts=True):
     questions = []
     ids = set()
     with Path(path).open(encoding="utf-8-sig") as stream:
@@ -200,7 +200,7 @@ def read_bank(path):
                     "rubric": _text(record, "rubric"), "passage_id": _text(record, "passage_id"),
                     "blocks": _blocks(record.get("blocks", [])),
                     "page_break_before": _flag(record, "page_break_before"), "work_space_mm": space,
-                    "prompt": _text(record, "prompt", required=True),
+                    "prompt": _text(record, "prompt", required=require_prompts),
                     "passage": _text(record, "passage"),
                     "figures": _figures(record),
                     "choices": choices,

@@ -1,5 +1,7 @@
 import base64
 import io
+import shutil
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -78,3 +80,77 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/render/check", data="x", headers=self.headers).status_code, 403)
         self.sample["figures"]["../metadata.json"] = ""
         self.assertEqual(self.post("render/check", {"project": self.sample}).status_code, 400)
+
+    def test_style_templates_are_private_versioned_and_independent(self):
+        from exam_genor.web.app import create_app
+
+        collection = "/api/style-templates"
+        style = {"layout": {"columns": 1}, "show": {"points": False}}
+        payload = {"name": " Worksheet ", "style": style}
+        self.assertEqual(self.client.get(collection).status_code, 401)
+        self.assertEqual(self.post("style-templates", payload).status_code, 401)
+        self.register("Writer")
+        created = self.post("style-templates", payload)
+        self.assertEqual(created.status_code, 201)
+        path = collection + "/" + created.json["id"]
+        self.assertEqual(self.post("style-templates", payload).status_code, 409)
+        self.assertEqual(self.post("style-templates", {"name": "Bad", "style": {"unknown": {}}}).status_code, 400)
+        self.assertEqual(self.client.get(collection).json["templates"], [created.json])
+        other = self.app.test_client()
+        self.register("Second", other)
+        self.assertEqual(other.get(collection).json["templates"], [])
+        update = {"style": {}, "revision": 1}
+        self.assertEqual(other.get(path).status_code, 404)
+        self.assertEqual(other.put(path, json=update, headers=self.headers).status_code, 404)
+        self.assertEqual(other.delete(path, json=update, headers=self.headers).status_code, 404)
+        self.assertEqual(self.post("style-templates", payload, other).status_code, 201)
+
+        restarted = create_app(self.config).test_client()
+        self.post("auth/login", {"username": "writer", "password": "example-test-pass"}, restarted)
+        self.sample["style"] = restarted.get(path).json["style"]
+        project = self.post("projects", {"project": self.sample})
+        self.assertEqual(self.client.put(path, json=update, headers=self.headers).json["revision"], 2)
+        self.assertEqual(self.client.put(path, json=update, headers=self.headers).status_code, 409)
+        self.assertEqual(self.client.delete(path, json=update, headers=self.headers).status_code, 409)
+        self.assertEqual(self.client.delete(path, json={"revision": 2}, headers=self.headers).status_code, 200)
+        self.assertEqual(self.client.get("/api/projects/" + project.json["id"]).json["project"]["style"], style)
+
+    def test_untitled_drafts_and_labeled_blank_fallback(self):
+        data = {"project": self.sample, "allow_blank": True}
+        self.sample["questions"] = []
+        for meta in ({}, {"title": None}, {"title": "   "}):
+            self.sample["metadata"] = meta
+            response = self.post("render/download", data)
+            self.assertTrue(response.data.startswith(b"%PDF"))
+            self.assertNotIn("X-Exam-Blank-Template", response.headers)
+        self.sample["metadata"].update(language="en", candidate_fields=["Student ID"])
+        self.sample["questions"] = [{"prompt": "Real question"}, {"points": 2, "answer_lines": 2}]
+        draft = self.post("render/download", data)
+        self.assertTrue(draft.data.startswith(b"%PDF"))
+        self.assertNotIn("X-Exam-Blank-Template", draft.headers)
+        bad = self.post("render/check", data)
+        self.assertEqual(bad.status_code, 422)
+        self.assertIn("2번 문항", bad.json["error"])
+        self.assertNotIn("worker.py", bad.json["error"])
+
+        self.sample["settings"].update(mode="range", range="5")
+        self.sample["style"] = {"layout": {"candidate_fields_position": "bottom"}}
+        preview = self.post("render/preview", data)
+        self.assertIn("범위", preview.json["warning"])
+        self.assertTrue(base64.b64decode(preview.json["pages"][0]).startswith(b"\x89PNG"))
+        fallback = self.post("render/download", data)
+        self.assertEqual(fallback.headers["X-Exam-Blank-Template"], "1")
+        self.assertIn(".blank.pdf", fallback.headers["Content-Disposition"])
+        if shutil.which("pdftotext"):
+            def pdf_text(response):
+                return subprocess.check_output(["pdftotext", "-layout", "-", "-"], input=response.data).decode()
+            self.assertIn("Real question", pdf_text(draft))
+            self.assertIn("Student ID", pdf_text(fallback))
+            self.assertIn("0 questions", pdf_text(fallback))
+        self.sample["metadata"]["duration_minutes"] = -1
+        self.sample["style"] = {"bad": {}}
+        self.sample["settings"].update(document="bundle", format="png", dpi=72)
+        recovery = self.post("render/download", data)
+        self.assertIn(".blank.zip", recovery.headers["Content-Disposition"])
+        with zipfile.ZipFile(io.BytesIO(recovery.data)) as archive:
+            self.assertEqual(len(archive.namelist()), 3)

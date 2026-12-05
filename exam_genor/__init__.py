@@ -33,10 +33,11 @@ def _figure_root(directory, questions, destination):
     return root
 
 
-def _prepare(metadata_path, bank_path, style_path, figures_dir, destination, selection, *, document="bundle"):
+def _prepare(metadata_path, bank_path, style_path, figures_dir, destination, selection, *, document="bundle",
+             require_prompts=True):
     meta = read_metadata(metadata_path)
     style = read_style(style_path)
-    questions, report = assemble(read_bank(bank_path), meta.pop("passages"), **selection)
+    questions, report = assemble(read_bank(bank_path, require_prompts=require_prompts), meta.pop("passages"), **selection)
     exam = {"meta": meta, "style": style, "questions": questions}
     root = _figure_root(figures_dir, questions, destination) if document in ("exam", "bundle") else None
     format_exam(meta, questions, style, document)
@@ -100,7 +101,7 @@ def generate_exam(
         metadata_path, bank_path, style_path, figures_dir, destination.resolve(),
         dict(question_range=question_range, random_count=random_count, seed=seed,
              blueprint_path=blueprint_path, total_points=total_points),
-        document=document,
+        document=document, require_prompts=False,
     )
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as temp:
