@@ -1,0 +1,13 @@
+{
+  "title": "과학 자료 해석",
+  "subject": "관찰과 측정",
+  "language": "ko",
+  "candidate_fields": ["이름", "학번"],
+  "instructions": "자료를 읽고 답하세요. 복수 선택 문항은 해당하는 번호를 모두 고르세요.",
+  "passages": {
+    "shadow": [
+      {"type":"text","text":"같은 날 수직으로 세운 막대의 그림자 길이를 같은 위치에서 세 번 측정했다."},
+      {"type":"table","header":true,"rows":[["시각","09시","12시","15시"],["길이 (cm)",82,34,71]]}
+    ]
+  }
+}

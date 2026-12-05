@@ -17,13 +17,14 @@
   top: style.margins_mm.top * 1mm, bottom: style.margins_mm.bottom * 1mm,
 )
 #let gutter = style.spacing_mm.columns * 1mm
-#let column-count = style.layout.columns
+#let document-kind = exam.document
+#let column-count = if document-kind == "exam" { style.layout.columns } else { 1 }
 #let draw-divider = column-count == 2 and show-field.column_divider
 #let body-width = 210mm - margins.left - margins.right
 #let column-width = (body-width - (column-count - 1) * gutter) / column-count
 #let body-height = 297mm - margins.top - margins.bottom
 #let gap = style.spacing_mm.questions * 1mm
-#let fields = if show-field.candidate_fields { meta.candidate_fields } else { () }
+#let fields = if show-field.candidate_fields and document-kind != "answer-key" { meta.candidate_fields } else { () }
 #let bottom-fields = fields.len() > 0 and style.layout.candidate_fields_position == "bottom"
 #let field-clearance = 4mm
 #let field-grid = grid(columns: (1fr, 1fr), column-gutter: 6mm, row-gutter: 2.5mm,
@@ -77,7 +78,7 @@
 #let masthead = {
   let org = visible-text("organization")
   let date = visible-text("date")
-  let instructions = visible-text("instructions")
+  let instructions = if document-kind == "exam" { visible-text("instructions") } else { "" }
   let details = ()
   if subject != "" { details.push(subject) }
   if show-field.question_count {
@@ -98,9 +99,15 @@
     )
     v(2.5mm)
   }
-  if has-banner or show-field.title or has-details or instructions != "" {
+  if has-banner or show-field.title or has-details or instructions != "" or document-kind != "exam" {
     line(length: 100%, stroke: 1.5pt + accent)
     v(3mm)
+    if document-kind != "exam" {
+      text(size: 13pt, weight: "bold", fill: accent, if document-kind == "answer-key" {
+        if ko { "교사용 정답·해설" } else { "Teacher answer key" }
+      } else { if ko { "학생용 답안지" } else { "Student answer sheet" } })
+      v(2mm)
+    }
     if show-field.title {
       aligned(style.alignment.title,
         text(font: serif, size: style.font_size_pt.title * 1pt, weight: "bold", meta.title))
@@ -131,14 +138,61 @@
   if measure(picture).height > body-height { image(path, height: body-height) } else { picture }
 }
 
-#let question(number, q) = {
-  let label = if number < 10 { "0" + str(number) } else { str(number) }
-  let points = if show-field.points and q.points != none {
-    let unit = if ko { "점" } else if q.points == 1 { " pt" } else { " pts" }
-    [~#box(text(size: 0.9em, fill: muted, "(" + str(q.points) + unit + ")"))]
+#let rich-content(entry) = {
+  if entry.type == "text" { text(entry.text) }
+  else if entry.type == "math" { context {
+    let formula = image(bytes(entry.svg), alt: entry.latex)
+    let width = calc.min(measure(formula).width, column-width)
+    align(center, image(bytes(entry.svg), alt: entry.latex, width: width))
+  } }
+  else if entry.type == "image" { align(center, question-image(entry.figure)) }
+  else if entry.type == "table" {
+    let rows = entry.rows
+    let cells = rows.flatten().map(cell => text(size: 0.9em, cell))
+    let n = rows.first().len()
+    table(columns: (1fr,) * n, inset: 1.6mm, stroke: 0.4pt + rule,
+      ..(if entry.header { (table.header(..cells.slice(0, n)),) + cells.slice(n) } else { cells }))
   }
+}
+
+#let print-parts(parts) = {
+  let run = ()
+  for (i, part) in parts.enumerate() {
+    run.push(part)
+    if not part.keep or i == parts.len() - 1 {
+      v(run.first().gap)
+      if run.len() == 1 { part.body } else {
+        let combined = {
+          for (j, piece) in run.enumerate() {
+            if j > 0 { v(piece.gap) }
+            piece.body
+          }
+        }
+        context block(width: 100%, spacing: 0pt,
+          breakable: measure(combined, width: column-width).height > body-height, combined)
+      }
+      run = ()
+    }
+  }
+}
+
+#let parts-for(entries) = entries.map(b => (body: rich-content(b), keep: b.keep_with_next, gap: 1.8mm))
+#let question-label(n) = if n < 10 { "0" + str(n) } else { str(n) }
+#let score(points) = if show-field.points and points != none {
+  let unit = if ko { "점" } else if points == 1 { " pt" } else { " pts" }
+  [~#box(text(size: 0.9em, fill: muted, "(" + str(points) + unit + ")"))]
+}
+
+#let question(number, q) = {
+  if "shared_blocks" in q {
+    let span = if q.passage_end == number { str(number) } else { str(number) + "–" + str(q.passage_end) }
+    text(fill: accent, weight: "bold", "[" + span + "] " + if ko { "공통 자료" } else { "Shared material" })
+    print-parts(parts-for(q.shared_blocks))
+    v(3mm)
+  }
+  let label = question-label(number)
   aligned(style.alignment.prompt, [
-    #text(size: 1.1em, weight: "bold", fill: accent, label)~#text(weight: "bold", q.prompt)#points
+    #text(size: 1.1em, weight: "bold", fill: accent, label)~#text(weight: "bold", q.prompt)#score(q.points)
   ])
   if q.passage != "" {
     v(1.8mm)
@@ -149,33 +203,60 @@
     v(1.8mm)
     align(center, question-image(fig))
   }
-  if q.choices.len() > 0 {
-    v(1.8mm)
-    for (i, choice) in q.choices.enumerate() {
-      grid(columns: (auto, 1fr), gutter: 1.8mm,
-        text(size: 9pt, fill: accent, numbering("(1)", i + 1)),
-        aligned(style.alignment.choices, text(choice)))
-      if i < q.choices.len() - 1 { v(style.spacing_mm.choices * 1mm) }
-    }
+  let parts = parts-for(q.blocks)
+  for (i, choice) in q.choices.enumerate() {
+    let row = grid(columns: (auto, 1fr), gutter: 1.8mm,
+      text(size: 9pt, fill: accent, numbering("(1)", i + 1)),
+      aligned(style.alignment.choices, text(choice)))
+    parts.push((body: row, keep: false, gap: if i == 0 { 1.8mm } else { style.spacing_mm.choices * 1mm }))
   }
+  print-parts(parts)
   if show-field.answer_lines {
     for _ in range(q.answer_lines) {
       block(width: 100%, height: style.spacing_mm.answer_lines * 1mm,
         stroke: (bottom: 0.45pt + rule))[]
     }
   }
+  if q.work_space_mm > 0 { block(width: 100%, height: q.work_space_mm * 1mm, spacing: 0pt)[] }
 }
 
-#let items = bank.enumerate().map(((i, q)) => question(i + 1, q))
+#let companion(number, q) = {
+  text(weight: "bold", fill: accent, question-label(number))
+  h(2mm)
+  if document-kind == "answer-key" {
+    text(weight: "bold", q.prompt)
+    score(q.points)
+    if q.id != "" { [ #text(size: 8pt, fill: muted, "[" + q.id + "]")] }
+    v(1.8mm)
+    let answer = if q.answer == none { if ko { "미입력" } else { "Not provided" } }
+      else if type(q.answer) == array { q.answer.map(i => numbering("(1)", i)).join(", ") }
+      else { q.answer }
+    text(weight: "bold", if ko { "정답  " } else { "Answer  " })
+    text(answer)
+    if q.explanation != "" { v(1mm); text(if ko { "해설  " } else { "Explanation  " }); text(q.explanation) }
+    if q.rubric != "" { v(1mm); text(if ko { "채점 기준  " } else { "Rubric  " }); text(q.rubric) }
+  } else if q.choices.len() > 0 {
+    for i in range(q.choices.len()) { text(numbering("(1)", i + 1)); h(3mm, weak: true) }
+  } else {
+    for _ in range(calc.max(1, q.answer_lines)) {
+      block(width: 100%, height: style.spacing_mm.answer_lines * 1mm, stroke: (bottom: 0.45pt + rule))[]
+    }
+    if q.work_space_mm > 0 { block(width: 100%, height: q.work_space_mm * 1mm, spacing: 0pt)[] }
+  }
+}
+
 #if bottom-fields {
   place(bottom, float: true, clearance: field-clearance, [#field-grid <candidate-panel>])
 }
 #masthead
-#context {
+#let print-run(items, first) = context {
   // Balance a short paper by its printed heights, including wrapped choices.
   let heights = items.map(item => measure(item, width: column-width).height)
-  let available = body-height - measure(masthead, width: body-width).height
-  if bottom-fields { available -= measure(field-grid, width: body-width).height + field-clearance }
+  let available = body-height
+  if first {
+    available -= measure(masthead, width: body-width).height
+    if bottom-fields { available -= measure(field-grid, width: body-width).height + field-clearance }
+  }
   let total = heights.sum() + gap * (items.len() - 1)
   let split = none
   if column-count == 2 and items.len() > 1 and total <= 2 * available + gap {
@@ -198,7 +279,21 @@
       // Long questions may continue across columns and pages.
       let item-block = block(width: 100%, breakable: heights.at(i) > available,
         above: 0pt, below: gap, item)
-      if draw-divider and i == 0 { [#item-block <first-question>] } else { item-block }
+      if draw-divider and first and i == 0 { [#item-block <first-question>] } else { item-block }
     }
   })
+}
+#{
+  let items = ()
+  let first = true
+  for (i, q) in bank.enumerate() {
+    if document-kind == "exam" and q.page_break_before and i > 0 {
+      print-run(items, first)
+      pagebreak()
+      items = ()
+      first = false
+    }
+    items.push(if document-kind == "exam" { question(i + 1, q) } else { companion(i + 1, q) })
+  }
+  print-run(items, first)
 }

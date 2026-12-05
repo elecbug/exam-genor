@@ -1,0 +1,7 @@
+{
+  "quotas": [
+    {"count": 2, "match": {"type": "choice", "difficulty": "기초"}},
+    {"count": 2, "match": {"type": "written", "points": 3}}
+  ],
+  "total_points": 10
+}

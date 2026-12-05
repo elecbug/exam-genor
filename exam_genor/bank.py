@@ -79,6 +79,61 @@ def _figures(record):
     return figures
 
 
+def _flag(record, key):
+    value = record.get(key, False)
+    if type(value) is not bool:
+        raise ExamError(f"{key} must be true or false")
+    return value
+
+
+def _blocks(entries):
+    if not isinstance(entries, list):
+        raise ExamError("blocks must be an array")
+    result = []
+    for i, entry in enumerate(entries):
+        try:
+            if not isinstance(entry, dict):
+                raise ExamError("expected an object")
+            kind = entry.get("type")
+            block = {"type": kind, "keep_with_next": _flag(entry, "keep_with_next")}
+            if kind == "text":
+                block["text"] = _text(entry, "text", required=True)
+            elif kind == "math":
+                block["latex"] = _text(entry, "latex", required=True)
+            elif kind == "image":
+                figure = {k: v for k, v in entry.items() if k not in ("type", "keep_with_next")}
+                block["figure"], = _figures({"figures": [figure]})
+            elif kind == "table":
+                rows = entry.get("rows")
+                if not isinstance(rows, list) or not rows or not isinstance(rows[0], list) or not rows[0]:
+                    raise ExamError("table requires nonempty rows")
+                if not all(isinstance(row, list) and len(row) == len(rows[0])
+                           and all(type(cell) in (str, int, float) for cell in row) for row in rows):
+                    raise ExamError("table rows must have equal widths and text or numeric cells")
+                block["rows"] = [[str(cell) for cell in row] for row in rows]
+                block["header"] = _flag(entry, "header")
+            else:
+                raise ExamError("type must be text, math, table or image")
+            result.append(block)
+        except ExamError as exc:
+            raise ExamError(f"blocks[{i}]: {exc}") from exc
+    return result
+
+
+def _answer(record, choices):
+    if "answer" not in record:
+        return None
+    value = record["answer"]
+    if not choices:
+        return _text(record, "answer", required=True)
+    indices = value if isinstance(value, list) else [value]
+    if not indices or not all(type(i) is int and 1 <= i <= len(choices) for i in indices):
+        raise ExamError("answer must contain one-based choice numbers within the available choices")
+    if len(set(indices)) != len(indices):
+        raise ExamError("answer contains a repeated choice")
+    return indices
+
+
 def read_metadata(path):
     record = read_json_object(path)
     try:
@@ -86,6 +141,21 @@ def read_metadata(path):
         for key in ("organization", "subject", "date", "instructions"):
             meta[key] = _text(record, key)
         meta["candidate_fields"] = _string_list(record, "candidate_fields")
+        passages = record.get("passages", {})
+        if not isinstance(passages, dict):
+            raise ExamError("passages must be an object keyed by passage ID")
+        meta["passages"] = {}
+        for name, value in passages.items():
+            if not name.strip() or name != name.strip():
+                raise ExamError("passage IDs must be nonempty and trimmed")
+            entries = [{"type": "text", "text": value}] if isinstance(value, str) else value
+            try:
+                blocks = _blocks(entries)
+                if not blocks:
+                    raise ExamError("passage is empty")
+            except ExamError as exc:
+                raise ExamError(f"passages.{name}: {exc}") from exc
+            meta["passages"][name] = blocks
         meta["language"] = record.get("language", "ko")
         if meta["language"] not in ("en", "ko"):
             raise ExamError("language must be 'en' or 'ko'")
@@ -99,6 +169,7 @@ def read_metadata(path):
 
 def read_bank(path):
     questions = []
+    ids = set()
     with Path(path).open(encoding="utf-8-sig") as stream:
         for line_no, line in enumerate(stream, 1):
             if not line.strip():
@@ -107,10 +178,24 @@ def read_bank(path):
             record = _object(line, location)
             try:
                 choices = _string_list(record, "choices")
+                qid = _text(record, "id", required="id" in record)
+                if qid and qid in ids:
+                    raise ExamError(f"duplicate question id {qid!r}")
+                ids.add(qid)
+                space = record.get("work_space_mm", 0)
+                if type(space) not in (int, float) or not 0 <= space <= sys.float_info.max:
+                    raise ExamError("work_space_mm must be a finite nonnegative number")
                 points = None
                 if "points" in record:
                     points = _integer(record["points"], "points", 0)
                 questions.append({
+                    "position": len(questions) + 1,
+                    "id": qid, "unit": _text(record, "unit"), "difficulty": _text(record, "difficulty"),
+                    "type": _text(record, "type") or ("choice" if choices else "written"),
+                    "answer": _answer(record, choices), "explanation": _text(record, "explanation"),
+                    "rubric": _text(record, "rubric"), "passage_id": _text(record, "passage_id"),
+                    "blocks": _blocks(record.get("blocks", [])),
+                    "page_break_before": _flag(record, "page_break_before"), "work_space_mm": space,
                     "prompt": _text(record, "prompt", required=True),
                     "passage": _text(record, "passage"),
                     "figures": _figures(record),
