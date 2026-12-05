@@ -1,13 +1,14 @@
+import { t } from "./i18n.js";
 import { el } from "./ui.js";
 
-const formats = [
-  ["bold", "굵게", "B", "**", "b"],
-  ["italic", "기울임", "I", "*", "i"],
-  ["underline", "밑줄", "U", "<u>", "u"],
-  ["strike", "취소선", "S", "~~", "shift+x"],
-  ["code", "인라인 코드", "</>", "`", "e"],
-  ["block", "코드 블록", "{ }", "```", "shift+c"],
-  ["math", "인라인 수식", "ƒx", "$", "shift+m"],
+const formats = () => [
+  ["bold", t("Bold"), "B", "**", "b"],
+  ["italic", t("Italic"), "I", "*", "i"],
+  ["underline", t("Underline"), "U", "<u>", "u"],
+  ["strike", t("Strikethrough"), "S", "~~", "shift+x"],
+  ["code", t("Inline code"), "</>", "`", "e"],
+  ["block", t("Code block"), "{ }", "```", "shift+c"],
+  ["math", t("Inline equation"), "ƒx", "$", "shift+m"],
 ];
 
 function fenceFor(text, minimum) {
@@ -100,7 +101,7 @@ export function richField(
   const root = el("exam-rich-input", {
     class: "rich-field" + (wide ? " wide" : "") + (compact ? " compact" : ""),
     role: "group",
-    "aria-label": label + " 편집기",
+    "aria-label": t("{label} editor", { label }),
   });
   const source = el("textarea", {
     rows,
@@ -113,10 +114,10 @@ export function richField(
   const actions = el("div", {
     class: "rich-tools",
     role: "group",
-    "aria-label": "서식",
+    "aria-label": t("Formatting"),
   });
   const commands = new Map();
-  for (const [kind, name, glyph, marker, key] of formats) {
+  for (const [kind, name, glyph, marker, key] of formats()) {
     const apply = () => {
       const { from, to } = root.view?.selection() ?? {
         from: source.selectionStart,
@@ -187,12 +188,12 @@ export function richField(
   const rawButton = el(
     "button",
     { type: "button", "aria-pressed": "true", onclick: rawMode },
-    "원문",
+    t("Source"),
   );
   const styleButton = el(
     "button",
     { type: "button", "aria-pressed": "false", onclick: styleMode },
-    "스타일",
+    t("Styled"),
   );
   function display(styled) {
     source.hidden = styled;
@@ -201,7 +202,7 @@ export function richField(
     styleButton.setAttribute("aria-pressed", String(styled));
     root.classList.toggle("is-styled", styled);
   }
-  async function styleMode() {
+  async function styleMode(focus = true, previousSelection = null) {
     if (root.view) {
       root.view.focus();
       return;
@@ -212,7 +213,7 @@ export function richField(
       if (!root.isConnected) return;
       display(true);
       source.removeAttribute("aria-label");
-      const selection = {
+      const selection = previousSelection ?? {
         anchor: source.selectionStart,
         head: source.selectionEnd,
       };
@@ -221,16 +222,17 @@ export function richField(
         set(text);
       });
       error.hidden = true;
-      root.view.focus();
+      if (focus) root.view.focus();
     } catch {
       display(false);
       source.setAttribute("aria-label", label);
-      error.textContent = "스타일 편집기를 열 수 없습니다. 다시 시도하세요.";
+      error.textContent = t("Could not open the styled editor. Try again.");
       error.hidden = false;
     } finally {
       styleButton.disabled = false;
     }
   }
+  root.restoreStyled = (selection) => styleMode(false, selection);
   function rawMode() {
     const selection = root.view?.selection();
     root.view?.destroy();

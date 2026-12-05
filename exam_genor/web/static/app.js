@@ -1,3 +1,4 @@
+import { t, setLanguage } from "./i18n.js";
 import { el, btn, field, fields, panel, icons, icon, saveFile } from "./ui.js";
 import { tabs, drawForm, outputFields, docNames } from "./forms.js";
 
@@ -27,14 +28,14 @@ const modal = $("modal");
 const minZoom = 50,
   maxZoom = 250,
   zoomStep = 25;
-const parts = {
-  project: ["전체 프로젝트", "project.json"],
-  metadata: ["시험 정보", "meta.json"],
-  questions: ["문제은행", "questions.jsonl"],
-  style: ["스타일", "style.json"],
-  blueprint: ["출제 조건", "blueprint.json"],
-  settings: ["출력 설정", "settings.json"],
-};
+const parts = () => ({
+  project: [t("Full project"), "project.json"],
+  metadata: [t("Exam details"), "meta.json"],
+  questions: [t("Question bank"), "questions.jsonl"],
+  style: [t("Style"), "style.json"],
+  blueprint: [t("Selection blueprint"), "blueprint.json"],
+  settings: [t("Output settings"), "settings.json"],
+});
 function note(message) {
   $("notice").textContent = message;
   $("notice").hidden = false;
@@ -65,9 +66,15 @@ function action(fn) {
   };
 }
 async function api(path, method = "GET", data, signal) {
-  const options = { method, credentials: "same-origin", signal };
+  const options = {
+    method,
+    credentials: "same-origin",
+    signal,
+    headers: { "X-Exam-Language": document.documentElement.lang },
+  };
   if (method !== "GET") {
     options.headers = {
+      ...options.headers,
       "Content-Type": "application/json",
       "X-Exam-Editor": "1",
     };
@@ -80,7 +87,8 @@ async function api(path, method = "GET", data, signal) {
       info = await response.json();
     } catch {}
     const error = Error(
-      info.error || "요청을 완료하지 못했습니다 (" + response.status + ").",
+      info.error ||
+        t("Request failed ({status}).", { status: response.status }),
     );
     error.status = response.status;
     if (
@@ -101,31 +109,31 @@ function shape(p) {
     !Array.isArray(p.questions) ||
     !p.questions.every((q) => q && typeof q === "object" && !Array.isArray(q))
   )
-    throw Error("프로젝트 형식 또는 문제은행 배열을 확인하세요.");
+    throw Error(t("Check the project format and question bank array."));
   for (const k of ["metadata", "style", "settings", "blueprint", "figures"])
     if (!p[k] || typeof p[k] !== "object" || Array.isArray(p[k]))
-      throw Error(k + " 항목은 객체여야 합니다.");
+      throw Error(t("{key} must be an object.", { key: k }));
   if (p.metadata.title != null && typeof p.metadata.title !== "string")
-    throw Error("시험지 제목은 문자열이어야 합니다.");
+    throw Error(t("The exam title must be a string."));
   return p;
 }
 function baseName() {
   return (
-    (project.metadata.title || "시험지")
+    (project.metadata.title || t("Exam"))
       .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_")
       .trim()
-      .slice(0, 80) || "시험지"
+      .slice(0, 80) || t("Exam")
   );
 }
 function updateHeader() {
   $("project-title").textContent =
-    project.metadata.title?.trim() || "제목 없는 시험지";
+    project.metadata.title?.trim() || t("Untitled exam");
   $("save-state").textContent = dirty
-    ? "변경됨"
+    ? t("Unsaved changes")
     : projectId
-      ? "저장됨"
-      : "새 프로젝트";
-  $("account").querySelector("span").textContent = account || "로그인";
+      ? t("Saved")
+      : t("New project");
+  $("account").querySelector("span").textContent = account || t("Sign in");
   const q = document.querySelector('[data-count="questions"]'),
     f = document.querySelector('[data-count="figures"]');
   if (q) q.textContent = project.questions.length;
@@ -151,7 +159,7 @@ function ctx() {
 }
 function buildNav() {
   $("nav").replaceChildren(
-    ...tabs.map(([key, title, symbol]) => {
+    ...tabs().map(([key, title, symbol]) => {
       const b = el(
         "button",
         {
@@ -193,7 +201,7 @@ function commitRaw() {
         ? !Array.isArray(value)
         : !value || typeof value !== "object" || Array.isArray(value)
     )
-      throw Error("배열 또는 객체 형식을 확인하세요.");
+      throw Error(t("Check the array or object format."));
     const next = { ...project };
     if (tab === "passages")
       next.metadata = { ...project.metadata, passages: value };
@@ -225,7 +233,7 @@ function draw() {
         : new Set();
   editor.dataset.tab = tab;
   $("style-template-tools").hidden = tab !== "style";
-  $("tab-title").textContent = tabs.find((t) => t[0] === tab)[1];
+  $("tab-title").textContent = tabs().find((entry) => entry[0] === tab)[1];
   $("form-mode").setAttribute("aria-pressed", String(!raw));
   $("raw-mode").setAttribute("aria-pressed", String(raw));
   if (raw) {
@@ -234,7 +242,7 @@ function draw() {
       id: "raw-text",
       class: "code",
       spellcheck: false,
-      "aria-label": "원본 JSON",
+      "aria-label": t("Raw JSON"),
       value: JSON.stringify(rawValue(), null, 2),
       oninput: () => {
         rawChanged = true;
@@ -253,9 +261,9 @@ function draw() {
           role: "alert",
         }),
         btn(
-          "JSON 적용",
+          t("Apply JSON"),
           () => {
-            if (commitRaw()) note("JSON을 적용했습니다.");
+            if (commitRaw()) note(t("JSON applied."));
           },
           "check",
         ),
@@ -267,7 +275,7 @@ function draw() {
     } catch {
       raw = true;
       draw();
-      note("이 항목의 형식을 JSON 편집기에서 확인하세요.");
+      note(t("Check this section in the JSON editor."));
       return;
     }
     for (const d of editor.querySelectorAll("details"))
@@ -283,7 +291,7 @@ function updateZoomControls() {
   $("zoom-fit").textContent = previewZoom + "%";
   $("zoom-fit").setAttribute(
     "aria-label",
-    "페이지 맞춤 (현재 " + previewZoom + "%)",
+    t("Fit page (currently {zoom}%)", { zoom: previewZoom }),
   );
   $("paper-scroll").style.setProperty(
     "--paper-scale",
@@ -330,7 +338,7 @@ function schedulePreview(delay = 950) {
   const version = ++previewVersion;
   clearTimeout(previewTimer);
   $("preview-note").hidden = false;
-  $("preview-note").textContent = "미리보기 갱신 중…";
+  $("preview-note").textContent = t("Updating preview…");
   previewTimer = setTimeout(() => preview(version), delay);
 }
 async function preview(version) {
@@ -349,14 +357,16 @@ async function preview(version) {
     page = Math.min(page, Math.max(0, pages.length - 1));
     displayPage();
     $("preview-kind").textContent =
-      docNames[
+      docNames()[
         project.settings.document === "bundle"
           ? "exam"
           : project.settings.document
-      ] || "시험지";
+      ] || t("Exam");
     $("preview-note").hidden = !result.warning;
     if (result.warning)
-      $("preview-note").textContent = "빈 양식 미리보기 · " + result.warning;
+      $("preview-note").textContent = t("Blank preview · {reason}", {
+        reason: result.warning,
+      });
   } catch (e) {
     if (version !== previewVersion || e.name === "AbortError") return;
     pages = [];
@@ -394,10 +404,7 @@ function replaceProject(data, id = null, rev = null) {
   schedulePreview(0);
 }
 function mayLeave() {
-  return (
-    !dirty ||
-    confirm("저장하지 않은 변경사항이 있습니다. 현재 편집을 닫을까요?")
-  );
+  return !dirty || confirm(t("Close this draft and discard unsaved changes?"));
 }
 function switchMode(value) {
   if (raw === value || !commitRaw()) return;
@@ -407,17 +414,17 @@ function switchMode(value) {
 function authDialog(after, register = false) {
   if (account) {
     showDialog(
-      "계정",
+      t("Account"),
       el("p", {}, account),
       btn(
-        "로그아웃",
+        t("Sign out"),
         action(async () => {
           if (!mayLeave()) return;
           await api("auth/logout", "POST", {});
           account = null;
           modal.close();
           replaceProject(structuredClone(sample));
-          note("로그아웃했습니다.");
+          note(t("Signed out."));
         }),
         "user",
       ),
@@ -437,17 +444,21 @@ function authDialog(after, register = false) {
   const form = el(
     "form",
     { class: "stack" },
-    el("label", { class: "field" }, el("span", {}, "아이디"), name),
+    el("label", { class: "field" }, el("span", {}, t("Username")), name),
     el(
       "label",
       { class: "field" },
-      el("span", {}, register ? "비밀번호 (8자 이상)" : "비밀번호"),
+      el(
+        "span",
+        {},
+        register ? t("Password (at least 8 characters)") : t("Password"),
+      ),
       pass,
     ),
     el(
       "button",
       { type: "submit", class: "primary" },
-      register ? "가입하고 로그인" : "로그인",
+      register ? t("Create account and sign in") : t("Sign in"),
     ),
   );
   form.addEventListener(
@@ -467,16 +478,16 @@ function authDialog(after, register = false) {
         modal.close();
         updateHeader();
         if (after) await after();
-        else note("로그인했습니다.");
+        else note(t("Signed in."));
       } finally {
         send.disabled = false;
       }
     }),
   );
   showDialog(
-    register ? "회원가입" : "로그인",
+    register ? t("Create account") : t("Sign in"),
     form,
-    btn(register ? "로그인으로 돌아가기" : "새 계정 만들기", () =>
+    btn(register ? t("Back to sign in") : t("Create an account"), () =>
       authDialog(after, !register),
     ),
   );
@@ -507,7 +518,7 @@ async function save() {
       dirty = editVersion !== version;
       updateHeader();
     }
-    note("내 프로젝트에 저장했습니다.");
+    note(t("Saved to My projects."));
   } catch (error) {
     if (error.status === 401) authDialog(save);
     else throw error;
@@ -541,9 +552,13 @@ async function projects() {
         "div",
         { class: "row-actions" },
         btn(
-          "프로젝트 삭제",
+          t("Delete project"),
           action(async () => {
-            if (!confirm("저장된 ‘" + item.title + "’ 프로젝트를 삭제할까요?"))
+            if (
+              !confirm(
+                t("Delete the saved project “{name}”?", { name: item.title }),
+              )
+            )
               return;
             await api("projects/" + item.id, "DELETE", {
               revision: item.revision,
@@ -564,10 +579,10 @@ async function projects() {
     ),
   );
   showDialog(
-    "내 프로젝트",
+    t("My projects"),
     ...(rows.length
       ? rows
-      : [el("p", { class: "empty" }, "저장한 프로젝트가 없습니다.")]),
+      : [el("p", { class: "empty" }, t("No saved projects."))]),
   );
 }
 function newDialog() {
@@ -587,9 +602,9 @@ function newDialog() {
     modal.close();
   };
   showDialog(
-    "새 시험지",
-    btn("빈 시험지", () => start(true), "plus"),
-    btn("예제에서 시작", () => start(false), "book"),
+    t("New exam"),
+    btn(t("Blank exam"), () => start(true), "plus"),
+    btn(t("Start from example"), () => start(false), "book"),
   );
 }
 async function styleTemplates() {
@@ -598,8 +613,8 @@ async function styleTemplates() {
     authDialog(styleTemplates);
     return;
   }
-  const loading = el("p", { class: "muted" }, "불러오는 중…");
-  showDialog("내 스타일 템플릿", loading);
+  const loading = el("p", { class: "muted" }, t("Loading…"));
+  showDialog(t("My style templates"), loading);
   let templates;
   try {
     ({ templates } = await (await api("style-templates")).json());
@@ -615,19 +630,22 @@ async function styleTemplates() {
   if (templates.length) {
     let selected;
     const choose = field(
-      "저장된 템플릿",
+      t("Saved templates"),
       "",
       (id) => {
         selected = templates.find((item) => item.id === id);
         for (const button of buttons) button.disabled = !selected;
       },
       {
-        choices: [["", "템플릿 선택"], ...templates.map((t) => [t.id, t.name])],
+        choices: [
+          ["", t("Choose a template")],
+          ...templates.map((t) => [t.id, t.name]),
+        ],
       },
     );
     const buttons = [
       btn(
-        "적용",
+        t("Apply"),
         action(async () => {
           const template = await (
             await api("style-templates/" + selected.id)
@@ -637,17 +655,19 @@ async function styleTemplates() {
           touch();
           draw();
           modal.close();
-          note("‘" + template.name + "’ 스타일을 적용했습니다.");
+          note(t("Applied the style “{name}”.", { name: template.name }));
         }),
         "check",
         "primary",
       ),
       btn(
-        "현재 스타일로 갱신",
+        t("Update with current style"),
         action(async () => {
           if (
             !confirm(
-              "‘" + selected.name + "’ 템플릿을 현재 스타일로 갱신할까요?",
+              t("Update “{name}” with the current style?", {
+                name: selected.name,
+              }),
             )
           )
             return;
@@ -656,14 +676,19 @@ async function styleTemplates() {
             revision: selected.revision,
           });
           if (modal.open && choose.isConnected) modal.close();
-          note("스타일 템플릿을 갱신했습니다.");
+          note(t("Style template updated."));
         }),
         "save",
       ),
       btn(
-        "삭제",
+        t("Delete"),
         action(async () => {
-          if (!confirm("‘" + selected.name + "’ 템플릿을 삭제할까요?")) return;
+          if (
+            !confirm(
+              t("Delete the template “{name}”?", { name: selected.name }),
+            )
+          )
+            return;
           await api("style-templates/" + selected.id, "DELETE", {
             revision: selected.revision,
           });
@@ -679,12 +704,17 @@ async function styleTemplates() {
   const form = el(
     "form",
     { class: "stack" },
-    el("label", { class: "field" }, el("span", {}, "새 템플릿 이름"), name),
+    el(
+      "label",
+      { class: "field" },
+      el("span", {}, t("New template name")),
+      name,
+    ),
     el(
       "button",
       { type: "submit", class: "btn" },
       icon("save"),
-      "현재 스타일 저장",
+      t("Save current style"),
     ),
   );
   form.addEventListener(
@@ -699,17 +729,17 @@ async function styleTemplates() {
           style: project.style,
         });
         if (modal.open && form.isConnected) modal.close();
-        note("스타일 템플릿을 저장했습니다.");
+        note(t("Style template saved."));
       } finally {
         submit.disabled = false;
       }
     }),
   );
-  showDialog("내 스타일 템플릿", ...content, form);
+  showDialog(t("My style templates"), ...content, form);
 }
 function choosePart(key, fn) {
-  return field("파일 종류", key, fn, {
-    choices: Object.entries(parts).map(([k, [name]]) => [k, name]),
+  return field(t("File type"), key, fn, {
+    choices: Object.entries(parts()).map(([k, [name]]) => [k, name]),
   });
 }
 function parseBank(text) {
@@ -722,7 +752,7 @@ function parseBank(text) {
     try {
       return [JSON.parse(line)];
     } catch {
-      throw Error(i + 1 + "번째 줄의 JSON을 확인하세요.");
+      throw Error(t("Check the JSON on line {line}.", { line: i + 1 }));
     }
   });
 }
@@ -732,11 +762,11 @@ function transfer(importing) {
   const filename = el(
     "p",
     { class: "muted" },
-    baseName() + "." + parts[key][1],
+    baseName() + "." + parts()[key][1],
   );
   const type = choosePart(key, (v) => {
     key = v;
-    filename.textContent = baseName() + "." + parts[key][1];
+    filename.textContent = baseName() + "." + parts()[key][1];
   });
   const selectedName = el("span", {
     class: "muted asset-name",
@@ -745,19 +775,19 @@ function transfer(importing) {
   const input = el("input", {
     type: "file",
     hidden: true,
-    "aria-label": "구성 파일",
+    "aria-label": t("Configuration file"),
     onchange: () => {
       selectedName.textContent = input.files[0]?.name ?? "";
     },
   });
   const go = btn(
-    importing ? "불러오기" : "내려받기",
+    importing ? t("Import") : t("Download"),
     action(async () => {
       if (importing) {
         const file = input.files[0];
-        if (!file) throw Error("파일을 선택하세요.");
+        if (!file) throw Error(t("Choose a file."));
         if (file.size > 24 * 1024 ** 2)
-          throw Error("파일 크기는 최대 24 MB입니다.");
+          throw Error(t("The file size limit is 24 MB."));
         const text = (await file.text()).replace(/^\uFEFF/, "");
         const data = key === "questions" ? parseBank(text) : JSON.parse(text);
         if (key === "project") {
@@ -775,7 +805,7 @@ function transfer(importing) {
           touch();
         }
         modal.close();
-        note("불러왔습니다.");
+        note(t("Import complete."));
       } else {
         const text =
           key === "questions"
@@ -799,7 +829,7 @@ function transfer(importing) {
     "primary",
   );
   showDialog(
-    importing ? "구성 불러오기" : "구성 내보내기",
+    importing ? t("Import configuration") : t("Export configuration"),
     type,
     importing
       ? el(
@@ -807,7 +837,7 @@ function transfer(importing) {
           { class: "import-picker" },
           input,
           btn(
-            "파일 선택",
+            t("Choose file"),
             () => input.click(),
             "folder-open",
             "btn file-picker",
@@ -820,29 +850,37 @@ function transfer(importing) {
 }
 async function verify() {
   if (!commitRaw()) return;
-  showDialog("출제 결과", el("p", { class: "muted" }, "확인 중…"));
+  showDialog(
+    t("Selection results"),
+    el("p", { class: "muted" }, t("Checking…")),
+  );
   const r = await (await api("render/check", "POST", { project })).json();
   const list = r.questions.map((q) =>
     el(
       "li",
       {},
-      (q.id || "원본 " + q.position + "번") +
+      (q.id || t("Bank position {n}", { n: q.position })) +
         " · " +
-        (q.points ?? "미지정") +
-        "점",
+        (q.points == null
+          ? t("Unassigned")
+          : t("{points} pts", { points: q.points })),
     ),
   );
   showDialog(
-    "출제 결과",
-    headingText(r.count + "문항 · " + r.points + "점"),
+    t("Selection results"),
+    headingText(
+      t("Questions: {count} · Points: {points}", {
+        count: r.count,
+        points: r.points,
+      }),
+    ),
     el(
       "p",
       { class: "muted" },
-      "배점 미지정 " +
-        r.unscored +
-        "개 · 정답 미입력 " +
-        r.missing_answers.length +
-        "개",
+      t("Unscored: {unscored} · Missing answers: {missing}", {
+        unscored: r.unscored,
+        missing: r.missing_answers.length,
+      }),
     ),
     el("ol", {}, ...list),
   );
@@ -851,10 +889,10 @@ const headingText = (t) => el("h3", {}, t);
 function generate() {
   if (!commitRaw()) return;
   const go = btn(
-    "생성 후 내려받기",
+    t("Generate and download"),
     action(async () => {
       go.disabled = true;
-      go.textContent = "생성 중…";
+      go.textContent = t("Generating…");
       try {
         const name = baseName(),
           kind = project.settings.document || "exam";
@@ -871,18 +909,60 @@ function generate() {
             (r.headers.get("content-type").includes("pdf") ? ".pdf" : ".zip"),
         );
         modal.close();
-        note("다운로드를 시작했습니다.");
+        note(t("Download started."));
       } finally {
         go.disabled = false;
-        go.textContent = "생성 후 내려받기";
+        go.textContent = t("Generate and download");
       }
     }),
     "download",
     "primary",
   );
-  showDialog("시험지 생성", fields(...outputFields(ctx())), go);
+  showDialog(t("Generate exam"), fields(...outputFields(ctx())), go);
 }
 async function init() {
+  const language = $("ui-language");
+  language.value = document.documentElement.lang;
+  language.addEventListener("change", () => {
+    const editor = $("editor");
+    const rawInput = $("raw-text");
+    const hadRawChanges = rawChanged;
+    const drafts = new Map(
+      [...editor.querySelectorAll("[data-draft]")].map((node) => [
+        node.dataset.draft,
+        node.value,
+      ]),
+    );
+    const open = Array.from(
+      editor.querySelectorAll("details"),
+      (node) => node.open,
+    );
+    const styled = Array.from(
+      editor.querySelectorAll("exam-rich-input"),
+      (node) => node.view?.selection(),
+    );
+    setLanguage(language.value);
+    if (!project) return;
+    buildNav();
+    draw();
+    if (raw && rawInput) {
+      const input = $("raw-text");
+      input.value = rawInput.value;
+      input.setSelectionRange(rawInput.selectionStart, rawInput.selectionEnd);
+      rawChanged = hadRawChanges;
+    }
+    for (const input of editor.querySelectorAll("[data-draft]"))
+      input.value = drafts.get(input.dataset.draft) ?? "";
+    editor.querySelectorAll("details").forEach((node, i) => {
+      node.open = open[i] ?? false;
+    });
+    editor.querySelectorAll("exam-rich-input").forEach((node, i) => {
+      if (styled[i]) node.restoreStyled(styled[i]);
+    });
+    $("notice").hidden = true;
+    updateZoomControls();
+    schedulePreview(0);
+  });
   icons();
   const [start, session] = await Promise.all([
     api("start").then((r) => r.json()),
@@ -941,12 +1021,6 @@ async function init() {
   modal.addEventListener("close", () => {
     if (!rawChanged) draw();
   });
-  for (const [id, title] of [
-    ["import", "불러오기"],
-    ["export", "내보내기"],
-    ["save", "저장"],
-  ])
-    $(id).setAttribute("aria-label", title);
   window.addEventListener("beforeunload", (e) => {
     if (dirty) {
       e.preventDefault();
@@ -956,5 +1030,5 @@ async function init() {
 }
 init().catch((e) => {
   fail(e);
-  $("preview-note").textContent = "서비스에 연결할 수 없습니다.";
+  $("preview-note").textContent = t("Unable to connect to the service.");
 });

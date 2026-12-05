@@ -1,13 +1,16 @@
+{% macro label(key) -%}<span data-ui="{{ key }}">{{ t(key) }}</span>{%- endmacro %}
+{% macro attr(name, key) -%}data-ui-{{ name }}="{{ key }}" {{ name }}="{{ t(key) }}"{%- endmacro %}
 <!doctype html>
-<html lang="ko">
+<html lang="{{ language }}">
   <head>
     <meta charset="utf-8" />
     <meta name="style-nonce" content="{{ style_nonce }}" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#173f35" />
-    <title>Exam Genor · 시험지 편집기</title>
+    <title data-ui="Exam Genor · Exam editor">{{ t("Exam Genor · Exam editor") }}</title>
     <link rel="icon" href="/assets/mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/assets/app.css" />
+    <script id="ui-messages" type="application/json">{{ korean | tojson }}</script>
     <script type="module" src="/assets/app.js"></script>
   </head>
   <body>
@@ -16,13 +19,17 @@
         <img src="/assets/mark.svg" alt="" /><span>Exam Genor</span>
       </div>
       <button class="new-project" id="new">
-        <i data-icon="plus"></i>새 시험지
+        <i data-icon="plus"></i>{{ label("New exam") }}
       </button>
-      <nav id="nav" aria-label="편집 영역"></nav>
+      <nav id="nav" {{ attr("aria-label", "Editor sections") }}></nav>
       <div class="rail-bottom">
-        <button id="projects"><i data-icon="folder"></i>내 프로젝트</button>
+        <select id="ui-language" {{ attr("aria-label","Interface language") }} {{ attr("title","Interface language") }}>
+          <option value="ko" data-ui="Korean" {% if language == "ko" %}selected{% endif %}>{{ t("Korean") }}</option>
+          <option value="en" lang="en" {% if language == "en" %}selected{% endif %}>English</option>
+        </select>
+        <button id="projects"><i data-icon="folder"></i>{{ label("My projects") }}</button>
         <button id="account">
-          <i data-icon="user"></i><span>로그인</span>
+          <i data-icon="user"></i>{{ label("Sign in") }}
         </button>
       </div>
     </aside>
@@ -30,31 +37,31 @@
       <header class="topbar">
         <div class="project-heading">
           <i data-icon="book"></i
-          ><button id="project-title">시험지 편집기</button
+          ><button id="project-title" data-ui="Exam editor">{{ t("Exam editor") }}</button
           ><span id="save-state"></span>
         </div>
         <div class="actions">
-          <button id="import">
-            <i data-icon="folder-open"></i><span>불러오기</span>
+          <button id="import" {{ attr("aria-label", "Import") }}>
+            <i data-icon="folder-open"></i>{{ label("Import") }}
           </button>
-          <button id="export">
-            <i data-icon="download"></i><span>내보내기</span>
+          <button id="export" {{ attr("aria-label", "Export") }}>
+            <i data-icon="download"></i>{{ label("Export") }}
           </button>
-          <button id="save" class="outline">
-            <i data-icon="save"></i><span>저장</span>
+          <button id="save" {{ attr("aria-label", "Save") }} class="outline">
+            <i data-icon="save"></i>{{ label("Save") }}
           </button>
           <button id="generate" class="primary">
-            <i data-icon="print"></i>시험지 생성
+            <i data-icon="print"></i>{{ label("Generate exam") }}
           </button>
         </div>
       </header>
       <main>
         <section class="editing">
           <div class="pane-heading">
-            <h1 id="tab-title">시험 정보</h1>
-            <div class="segments" aria-label="편집 모드">
+            <h1 id="tab-title" data-ui="Exam details">{{ t("Exam details") }}</h1>
+            <div class="segments" {{ attr("aria-label", "Editing mode") }}>
               <button id="form-mode" aria-pressed="true">
-                <i data-icon="sliders"></i>폼 편집</button
+                <i data-icon="sliders"></i>{{ label("Form") }}</button
               ><button id="raw-mode" aria-pressed="false">
                 <i data-icon="code"></i>JSON
               </button>
@@ -62,40 +69,40 @@
           </div>
           <div id="style-template-tools" hidden>
             <button class="btn" id="style-templates">
-              <i data-icon="folder-open"></i>내 스타일 템플릿
+              <i data-icon="folder-open"></i>{{ label("My style templates") }}
             </button>
           </div>
           <div id="editor"></div>
         </section>
-        <section class="preview-pane" aria-label="시험지 미리보기">
+        <section class="preview-pane" {{ attr("aria-label", "Exam preview") }}>
           <div class="pane-heading">
-            <h2><i data-icon="eye"></i>미리보기</h2>
+            <h2><i data-icon="eye"></i>{{ label("Preview") }}</h2>
             <button
               class="icon-button"
               id="refresh"
-              title="미리보기 새로고침"
-              aria-label="미리보기 새로고침"
+              {{ attr("title", "Refresh preview") }}
+              {{ attr("aria-label", "Refresh preview") }}
             >
               <i data-icon="refresh"></i>
             </button>
           </div>
           <div class="preview-card">
             <div class="preview-tools">
-              <span id="preview-kind">시험지</span>
-              <div class="preview-zoom" role="group" aria-label="미리보기 배율">
+              <span id="preview-kind" data-ui="Exam">{{ t("Exam") }}</span>
+              <div class="preview-zoom" role="group" {{ attr("aria-label", "Preview zoom") }}>
                 <button
                   id="zoom-out"
                   class="icon-button"
-                  title="축소"
-                  aria-label="축소"
+                  {{ attr("title", "Zoom out") }}
+                  {{ attr("aria-label", "Zoom out") }}
                   disabled
                 >
                   −
                 </button>
                 <button
                   id="zoom-fit"
-                  title="페이지 맞춤 (100%)"
-                  aria-label="페이지 맞춤"
+                  {{ attr("title", "Fit page (100%)") }}
+                  {{ attr("aria-label", "Fit page") }}
                   disabled
                 >
                   100%
@@ -103,8 +110,8 @@
                 <button
                   id="zoom-in"
                   class="icon-button"
-                  title="확대"
-                  aria-label="확대"
+                  {{ attr("title", "Zoom in") }}
+                  {{ attr("aria-label", "Zoom in") }}
                   disabled
                 >
                   +
@@ -117,20 +124,20 @@
                 id="paper-scroll"
                 tabindex="0"
                 role="region"
-                aria-label="미리보기 페이지"
+                {{ attr("aria-label", "Preview page") }}
                 hidden
               >
                 <div class="paper-frame">
-                  <img id="paper" alt="생성된 시험지 미리보기" hidden />
+                  <img id="paper" {{ attr("alt", "Generated exam preview") }} hidden />
                 </div>
               </div>
-              <p id="preview-note" role="status">미리보기 준비 중…</p>
+              <p id="preview-note" role="status" data-ui="Preparing preview…">{{ t("Preparing preview…") }}</p>
             </div>
             <div class="pager">
-              <button id="prev" class="icon-button" aria-label="이전 페이지">
+              <button id="prev" class="icon-button" {{ attr("aria-label", "Previous page") }}>
                 <i data-icon="left"></i></button
               ><span id="page-num">—</span
-              ><button id="next" class="icon-button" aria-label="다음 페이지">
+              ><button id="next" class="icon-button" {{ attr("aria-label", "Next page") }}>
                 <i data-icon="right"></i>
               </button>
             </div>
@@ -141,7 +148,7 @@
     <dialog id="modal" aria-labelledby="modal-title">
       <div class="modal-heading">
         <h2 id="modal-title"></h2>
-        <button id="close-modal" class="icon-button" aria-label="닫기">
+        <button id="close-modal" class="icon-button" {{ attr("aria-label", "Close") }}>
           <i data-icon="close"></i>
         </button>
       </div>

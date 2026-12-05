@@ -2,7 +2,9 @@
 
 [처음으로](../README.kr.md) · [English](stylesheets.md)
 
-`--style`로 UTF-8 JSON 파일을 전달합니다. 바꾸려는 항목만 넣으면 나머지는 기본값을 사용합니다.
+## 스타일 설정
+
+PDF·PNG 모두 `--style`로 UTF-8 JSON 파일을 전달합니다. 바꾸려는 항목만 입력하면 나머지는 기본값을 사용합니다. 다음 예시는 제목을 가운데 정렬하고 제본용 왼쪽 여백을 넓히며, 날짜와 배점을 숨기고 답안 줄을 표시합니다.
 
 ```json
 {
@@ -13,24 +15,39 @@
 }
 ```
 
-| 그룹 | 항목과 기본값 |
-| --- | --- |
-| `layout` | `columns: 2`, `candidate_fields_position: "top"`, `choice_layout: "vertical"`. 1단 또는 2단, 첫 페이지 수험자 칸 상단·하단(`bottom`), 기본 선지 배치를 지정합니다. |
-| `figures` | `width_percent: 100`. 그림별 너비가 없을 때 적용합니다. |
-| `margins_mm` | 위 17, 오른쪽 17, 아래 19, 왼쪽 17 mm (`top`, `right`, `bottom`, `left`) |
-| `spacing_mm` | `columns: 10`, `questions: 6`, `choices: 1.2`, `answer_lines: 7`. 단 사이, 문항 사이, 선지 행 사이 간격과 답안 줄 높이(mm) |
-| `alignment` | `title`, `prompt`, `passage`, `choices` 모두 `left`. `center`, `right`도 가능하며 제목 이외에는 `justify`를 지원합니다. |
-| `font_size_pt` | `title: 26`, `body: 10` (pt) |
-| `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 |
+과학 문제은행에 [예제 스타일](../examples/science.style.json)을 적용해 볼 수 있습니다.
+
+```sh
+exam-genor examples/science.meta.json examples/science.questions.jsonl --style examples/science.style.json -o build/styled-science.pdf
+```
+
+| 그룹 | 항목과 기본값 | 효과 |
+| --- | --- | --- |
+| `layout` | `columns` 2, `candidate_fields_position` `"top"` | 1단 또는 2단. 기본 `choice_layout`은 `vertical`입니다. `"bottom"`으로 첫 페이지 수험자 칸을 꼬리말 위에 놓습니다. |
+| `figures` | `width_percent` 100 | 단 너비에 대한 기본 이미지 너비(%). 그림별 너비로 덮어쓸 수 있습니다. |
+| `margins_mm` | `top` 17, `right` 17, `bottom` 19, `left` 17 | A4 여백(mm). 아래 여백은 꼬리말을 포함합니다. |
+| `spacing_mm` | `columns` 10, `questions` 6, `choices` 1.2, `answer_lines` 7 | 단 사이, 문항 사이, 선지 행 사이 간격과 답안 줄 높이(mm) |
+| `alignment` | `title`, `prompt`, `passage`, `choices` 모두 `"left"` | `"left"`, `"center"`, `"right"`와 제목 이외의 `"justify"` 정렬 |
+| `font_size_pt` | `title` 26, `body` 10 | 제목과 본문 크기(pt). 본문 크기는 지문과 선지에도 적용됩니다. |
+| `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 | 본문, 강조, 보조 글자, 구분선과 안내문 배경 색상(6자리 16진수) |
+| `show` | `column_divider` 기본 `false`, 나머지 기본 `true` | 아래 표의 항목별 표시 여부 |
 
 ## 표시 항목
 
-`show`의 값은 불리언입니다. `column_divider`만 기본 꺼짐이고 나머지는 기본 켜짐입니다. 숨긴 항목은 그 공간도 비웁니다.
+`show`의 각 키에 JSON 불리언을 지정합니다.
 
-- `title`, `organization`, `date`, `duration_minutes`, `instructions`는 머리말의 개별 항목입니다. 제목을 숨기면 PDF 제목 메타데이터에서도 제외합니다.
-- `subject`는 머리말과 꼬리말의 과목명, `question_count`는 선택한 상위 문항 수, `page_numbers`는 현재/전체 페이지입니다.
-- `candidate_fields`는 메타데이터에 입력한 수험자 정보 칸 전체를 제어합니다.
-- `points`는 문제 끝의 괄호 배점, `answer_lines`는 시험지의 답안 줄, `column_divider`는 2단 영역 안의 세로 구분선을 제어합니다.
+| 키 | 표시 위치 |
+| --- | --- |
+| `title`, `organization`, `date`, `duration_minutes`, `instructions` | 첫 페이지 머리말의 개별 항목. 제목을 숨기면 PDF 제목 메타데이터에서도 제외합니다. |
+| `subject` | 첫 페이지 머리말과 각 페이지 꼬리말의 과목명 |
+| `question_count` | 머리말에 표시할 선택 문항 수 |
+| `candidate_fields` | 메타데이터에 입력한 순서대로 표시할 수험자 정보 칸 전체 |
+| `page_numbers` | 꼬리말의 현재/전체 페이지 |
+| `points` | 배점이 있는 각 문제 끝의 괄호 배점 |
+| `answer_lines` | 문제 아래의 필기 줄. `false`로 숨기고 `true`로 문항별 줄 수를 적용합니다. |
+| `column_divider` | 2단 영역의 가운데 세로 구분선. 머리말 아래부터 꼬리말 위까지 표시하며 1단은 본문 전체 너비를 사용합니다. |
+
+항목과 답안 줄을 숨기면 그 공간도 비웁니다. 머리말 또는 꼬리말의 모든 항목이 숨겨지면 해당 구분선도 없어집니다. 인쇄 표기의 언어는 메타데이터의 `language`로 정합니다.
 
 ## 문항별 조판
 
@@ -43,4 +60,4 @@
 | `keep_together` | `true`면 한 단에 들어가는 문항을 함께 배치합니다. `false`면 분할을 허용하고 생략하면 자동으로 처리합니다. |
 | `min_height_mm` | 내용을 포함한 문항 최소 높이(mm)를 지정합니다. |
 
-영역마다 메타데이터에서 `columns`를 1 또는 2로 지정할 수 있습니다. 정답지와 답안지는 1단을 사용합니다. [스타일 예제](../examples/science.style.json)
+영역마다 메타데이터의 `columns`를 1 또는 2로 지정할 수 있습니다. 혼합 배치의 단 구분선은 2단 영역에만 표시합니다. 정답지와 답안지는 1단입니다.

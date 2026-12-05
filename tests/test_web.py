@@ -73,6 +73,20 @@ class WebTests(unittest.TestCase):
         self.sample["settings"]["range"] = "100"
         self.assertEqual(self.post("render/download", data).status_code, 422)
 
+    def test_ui_language_is_request_scoped_and_preserves_project_titles(self):
+        other = self.app.test_client()
+        self.client.set_cookie("exam_ui_language", "en")
+        self.assertEqual(self.client.get("/api/projects").json["error"], "Sign in to continue.")
+        self.assertEqual(other.get("/api/projects").json["error"], "로그인이 필요합니다.")
+        self.register("Writer")
+        for title in ("", "제목 없는 시험지"):
+            self.sample["metadata"]["title"] = title
+            self.post("projects", {"project": self.sample})
+        en = self.client.get("/api/projects").json["projects"]
+        self.assertEqual({r["title"] for r in en}, {"Untitled exam", "제목 없는 시험지"})
+        ko = self.client.get("/api/projects", headers={"X-Exam-Language": "ko"}).json["projects"]
+        self.assertTrue(all(r["title"] == "제목 없는 시험지" for r in ko))
+
     def test_only_data_files_and_same_origin_writes(self):
         self.assertEqual(self.client.post("/api/auth/register", json={}).status_code, 403)
         self.assertEqual(self.client.post("/api/render/check", data="x", headers=self.headers).status_code, 403)

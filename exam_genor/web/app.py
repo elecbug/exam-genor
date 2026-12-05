@@ -8,6 +8,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
 from exam_genor.style import DEFAULT_STYLE
+from .i18n import KOREAN, t, ui_language
 from . import store
 from .workspace import run_project
 
@@ -27,9 +28,9 @@ def create_app(config=None):
     def check_write_request():
         if request.method in ("POST", "PUT", "DELETE"):
             if request.headers.get("X-Exam-Editor") != "1" or not request.is_json:
-                abort(403, "편집기에서 보낸 요청만 허용합니다.")
+                abort(403, t("Send this request from the editor."))
             if not isinstance(request.get_json(), dict):
-                abort(400, "JSON 객체가 필요합니다.")
+                abort(400, t("A JSON object is required."))
 
     @app.after_request
     def headers(response):
@@ -51,7 +52,11 @@ def create_app(config=None):
     @app.get("/assets/index.html")
     def index():
         g.style_nonce = secrets.token_urlsafe(24)
-        return render_template("index.html", style_nonce=g.style_nonce)
+        response = app.make_response(render_template("index.html", style_nonce=g.style_nonce, t=t,
+                                                     language=ui_language(), korean=KOREAN))
+        response.vary.add("Cookie")
+        response.vary.add("X-Exam-Language")
+        return response
 
     @app.get("/health")
     def health():

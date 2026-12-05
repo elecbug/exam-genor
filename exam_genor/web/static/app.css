@@ -152,6 +152,18 @@ i svg {
   color: #d4e6d5;
   border-radius: 6px;
 }
+#ui-language {
+  justify-self: start;
+  appearance: auto;
+  margin: 4px 8px;
+  padding: 5px 8px;
+  border: 1px solid #557165;
+  border-radius: 6px;
+  background: var(--rail);
+  color: #ecf3ed;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
 .rail-bottom {
   margin-top: auto;
   display: grid;

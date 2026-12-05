@@ -12,7 +12,7 @@
 docker compose up --build -d
 ```
 
-[편집기 열기](http://localhost:8800)
+사이드바에서 **한국어** 또는 **English**를 선택하세요. [편집기 열기](http://localhost:8800)
 
 명령줄에서는 Python 3.10 이상을 사용합니다.
 

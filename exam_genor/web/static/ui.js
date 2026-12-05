@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 const paths = {
   plus: "M12 5v14M5 12h14",
   close: "m6 6 12 12M18 6 6 18",
@@ -159,7 +160,7 @@ export function readBase64(file) {
   return new Promise((ok, bad) => {
     const reader = new FileReader();
     reader.onload = () => ok(reader.result.split(",")[1]);
-    reader.onerror = () => bad(Error("이미지를 읽을 수 없습니다."));
+    reader.onerror = () => bad(Error(t("Could not read the image.")));
     reader.readAsDataURL(file);
   });
 }

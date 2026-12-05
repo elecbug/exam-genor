@@ -1,6 +1,8 @@
 # Stylesheets and page layout
 
-[Home](../README.md) · [한국어](stylesheets.kr.md)
+[Home](../README.md) · [Korean](stylesheets.kr.md)
+
+## Style settings
 
 Pass a UTF-8 JSON stylesheet with `--style` for either output format. Include only the settings you want to change. The following file centers the title, leaves a wider left margin for binding and prints an undated worksheet with answer lines and hidden scores.
 
@@ -30,7 +32,7 @@ exam-genor examples/science.meta.json examples/science.questions.jsonl --style e
 | `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 | Six-digit hex color strings for text, accents, secondary labels, rules and the instruction panel. |
 | `show` | Field switches default to `true`, `column_divider` defaults to `false` | Select which fields and rules appear, as listed below. |
 
-### Choose what appears
+## Choose what appears
 
 Use JSON booleans in `show` to control visibility across the exam.
 
@@ -52,6 +54,7 @@ Hidden fields and answer lines release their space. When every field in a header
 | Field | Behavior |
 | --- | --- |
 | `choice_layout` | Overrides `layout.choice_layout`. `vertical` prints one choice per row, `horizontal` uses one row, `two-column` uses two cells per row. `auto` measures text against the available width and chooses a row, two columns or a vertical list. |
+| `page_break_before` | Start on a new page. |
 | `column_break_before` | Start in the next column, or on the next page in single-column flow. |
 | `span_columns` | Give the entire question the full text width. Subsequent questions resume their section layout. |
 | `keep_together` | `true` keeps a question together if it fits a fresh column. `false` permits splitting. Omit for automatic handling. |

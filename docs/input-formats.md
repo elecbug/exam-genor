@@ -1,6 +1,8 @@
 # Metadata and question banks
 
-[Home](../README.md) · [한국어](input-formats.kr.md)
+[Home](../README.md) · [Korean](input-formats.kr.md)
+
+## Metadata JSON
 
 Save the metadata as a single UTF-8 JSON object. An empty object is valid. A missing, null or blank `title` leaves the printed title empty. The following example prints two labeled spaces for candidate information and uses English labels for time and point values.
 
@@ -19,15 +21,15 @@ Save the metadata as a single UTF-8 JSON object. An empty object is valid. A mis
 
 `candidate_fields` is an optional array of nonempty labels. Each label gets a writing line on the first page. Fields are placed left to right, two per row. Omitting the array or using `[]` produces no candidate fields. Use `"layout": {"candidate_fields_position": "bottom"}` in the stylesheet to place them below the question area. For an anonymous exam, use `"show": {"candidate_fields": false}` to hide the fields at either position.
 
-`duration_minutes` is a positive integer. The remaining fields are strings. `language` accepts `ko` (default) or `en`. Use the desired display format for `date`.
+`duration_minutes` is a positive integer. Title, organization, subject, date and instructions are strings. `language` accepts `ko` (default) or `en`. Use the desired display format for `date`.
 
 ## Question bank JSONL
 
 Write one JSON object per line in a UTF-8 file. Use `\n` inside a JSON string for a line break.
 
-To print a blank exam form, use an empty JSONL file with the default whole-bank selection, or choose **새 시험지 → 빈 시험지** in the web editor. The preview, PDF and PNG use the same header, candidate fields, column divider and footer settings as a populated exam.
+To print a blank exam form, use an empty JSONL file with the default whole-bank selection, or choose **New exam → Blank exam** in the web editor. The preview, PDF and PNG use the same header, candidate fields, column divider and footer settings as a populated exam.
 
-While drafting, a question with an empty prompt still prints its number and available content. If an input error prevents the editor from assembling the exam, the preview identifies the problem and shows a zero-question form. Downloads report the error until the input is corrected. The editor uses the project's printable metadata and stylesheet where possible. **출제 결과 확인** and CLI `--check` still validate the actual questions and selection.
+While drafting, a question with an empty prompt still prints its number and available content. If an input error prevents the editor from assembling the exam, the preview identifies the problem and shows a zero-question form. Downloads report the error until the input is corrected. The editor uses the project's printable metadata and stylesheet where possible. **Check selection** and CLI `--check` still validate the actual questions and selection.
 
 ```jsonl
 {"prompt":"Which object orbits Earth?","choices":["The Moon","The Sun","Mars"],"points":2}
@@ -43,12 +45,13 @@ While drafting, a question with an empty prompt still prints its number and avai
 | `answer_lines` | Nonnegative integer | Number of ruled lines for handwriting, default 0 |
 | `points` | Nonnegative integer | Score after the prompt, as in `04 Which object orbits Earth? (2 pts)`. Omitted when absent. |
 | `id` | Unique nonempty string | Stable bank identifier in the preview and teacher key |
-| `answer` | Choice number, array of distinct choice numbers, or written response string | One-based correct option(s) for a question with choices, or the model answer for a written question |
+| `answer` | Choice number or ID, array of distinct choices, or written response string | One-based positions or IDs for the correct choices, or the model answer for a written question |
 | `explanation`, `rubric` | Strings | Teacher-only explanation and scoring criteria |
 | `unit`, `difficulty`, `type` | Strings | Quota filters. Type defaults to `choice` when choices are present and `written` otherwise. |
 | `passage_id` | String | Reference to a shared passage in the metadata |
 | `blocks` | Ordered array | Text, math, code, tables and images between the passage/figures and the choices |
 | `page_break_before` | Boolean | Begin this question on a fresh exam page. Ignored for the first selected question. |
+| `section`, `subquestions` | String, array | Section ID and lettered parts, described below |
 | `work_space_mm` | Nonnegative number | Additional unruled workspace in millimeters. Also used for written responses on the answer sheet. |
 
 The default paper flows down the left column and then down the right. Short two-column papers balance the columns by the height of the printed questions. Single-column papers flow from top to bottom. Longer papers continue onto additional pages.

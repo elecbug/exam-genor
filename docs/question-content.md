@@ -1,8 +1,8 @@
 # Question content
 
-[Home](../README.md) · [한국어](question-content.kr.md)
+[Home](../README.md) · [Korean](question-content.kr.md)
 
-### Markdown and inline LaTeX
+## Markdown and inline LaTeX
 
 Use Markdown in prompts, choices, passages, text blocks, table cells, written answers, explanations, rubrics and the printed title, organization, subject, date and instructions. Identifiers, filenames and candidate field labels are plain strings. Use Command in place of Ctrl on macOS.
 
@@ -22,7 +22,7 @@ For example, this JSONL record prints a fraction in the prompt and literal code 
 {"prompt":"Find **half** of $\\frac{3}{4}$.","passage":"```python\nvalue = 3 / 4\nprint(value / 2)\n```","answer":"$\\frac{3}{8}$"}
 ```
 
-### Shared passages
+## Shared passages
 
 Add a `passages` object to the metadata. Each key is a passage ID and its value is either a string or an array of content blocks. Reference the ID from any number of bank entries. For example, metadata containing `"passages": {"trial": "The sample was observed twice."}` supplies the text for this bank entry.
 
@@ -34,7 +34,7 @@ To print the shared material across both columns before its questions, use a pas
 
 Selection still counts individual questions. The first selected member determines where its group appears. Selected members of that group print together in original bank order, under one passage labeled with their final numbers, such as `[2–4]` or `[2]`. Unselected members are left out. All three documents use the resulting order.
 
-### Ordered content and print layout
+## Ordered content and print layout
 
 The following JSON object is shown across lines for readability. Put it on one line in a JSONL file.
 
@@ -56,7 +56,7 @@ Math blocks accept LaTeX expressions including fractions and matrices. They rend
 
 The [assessment metadata](../examples/assessment.meta.json), [question bank](../examples/assessment.questions.jsonl) and [blueprint](../examples/assessment.blueprint.json) form a runnable example.
 
-### Insert images
+## Insert images
 
 Pass the image directory with `--figures`. List filenames from that directory in each question’s `figures` array, in print order. Only the selected questions need their image files present. Photos such as JPEG and PNG and diagrams such as SVG work with both PDF and PNG output.
 

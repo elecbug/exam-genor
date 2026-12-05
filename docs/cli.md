@@ -1,6 +1,8 @@
 # Command-line generation
 
-[Home](../README.md) · [한국어](cli.kr.md)
+[Home](../README.md) · [Korean](cli.kr.md)
+
+## First paper
 
 Use Python 3.10 or later. From the repository root, run the following commands in a virtual environment.
 

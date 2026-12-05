@@ -22,7 +22,8 @@ def workspace_page():
         serving.start()
         browser = pw.chromium.launch(executable_path=os.environ["EXAM_BROWSER_BIN"])
         try:
-            page = browser.new_page(accept_downloads=True)
+            context = browser.new_context(accept_downloads=True)
+            page = context.new_page()
             page.goto(f"http://127.0.0.1:{server.server_port}")
             yield page
         finally:
@@ -35,6 +36,58 @@ def workspace_page():
 @unittest.skipUnless(os.environ.get("EXAM_BROWSER_BIN") and find_spec("playwright") and find_spec("flask"),
                      "browser integration requires Playwright and EXAM_BROWSER_BIN")
 class BrowserTests(unittest.TestCase):
+    def test_switch_language_preserves_drafts_and_print_language(self):
+        from playwright.sync_api import expect
+
+        with workspace_page() as page:
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            title = "문제은행"
+            page.get_by_label("시험지 제목", exact=True).fill(title)
+            title_editor = page.get_by_role("group", name="시험지 제목 편집기", exact=True)
+            title_editor.get_by_role("button", name="스타일", exact=True).click()
+            expect(title_editor.locator(".cm-content")).to_have_text(title)
+            page.get_by_label("새 수험자 항목").fill("작성 중")
+            language = page.locator("#ui-language")
+            language.select_option("en")
+            expect(page.locator("html")).to_have_attribute("lang", "en")
+            title_editor = page.get_by_role("group", name="Exam title editor", exact=True)
+            expect(title_editor.locator(".cm-content")).to_have_text(title)
+            title_editor.get_by_role("button", name="Source", exact=True).click()
+            expect(page.get_by_label("Exam title", exact=True)).to_have_value(title)
+            expect(page.get_by_label("New candidate field")).to_have_value("작성 중")
+            expect(page.get_by_label("Print language")).to_have_value("ko")
+            expect(page.get_by_role("button", name="Generate exam", exact=True)).to_be_visible()
+            page.get_by_role("button", name="JSON", exact=True).click()
+            raw = page.get_by_label("Raw JSON")
+            meta = json.loads(raw.input_value())
+            raw.fill('{"unfinished":')
+            language.select_option("ko")
+            expect(page.get_by_label("원본 JSON")).to_have_value('{"unfinished":')
+            page.get_by_role("button", name="폼 편집").click()
+            expect(page.locator("#raw-error")).to_be_visible()
+            page.get_by_label("원본 JSON").fill(json.dumps(meta, ensure_ascii=False))
+            language.select_option("en")
+            page.get_by_role("button", name="Form", exact=True).click()
+            expect(page.get_by_label("Exam title", exact=True)).to_have_value(title)
+            nav = page.get_by_role("navigation")
+            for label in ("Question bank", "Shared passages", "Images", "Style", "Selection"):
+                nav.get_by_role("button", name=label).click()
+                expect(page.locator("#tab-title")).to_have_text(label)
+                expect(page.locator("#form-mode")).to_have_attribute("aria-pressed", "true")
+            page.get_by_label("Question selection").select_option("range")
+            page.get_by_label("Range", exact=True).fill("9999")
+            expect(page.locator("#preview-note")).to_contain_text("Blank preview · Enter a range")
+            page.locator("#save").click()
+            expect(page.locator("#modal-title")).to_have_text("Sign in")
+            expect(page.get_by_label("Username")).to_be_visible()
+            # A fresh page in this browser uses the same preference before login.
+            other = page.context.new_page()
+            other.goto(page.url)
+            expect(other.get_by_role("heading", name="Exam details")).to_be_visible()
+            expect(other.get_by_label("Interface language")).to_have_value("en")
+            self.assertEqual(errors, [])
+
     def test_edit_compound_question_download_forms_and_replay(self):
         from playwright.sync_api import expect
 

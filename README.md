@@ -1,6 +1,6 @@
 # exam-genor
 
-[한국어](README.kr.md)
+[Korean](README.kr.md)
 
 Generate printable A4 exams, teacher keys and student answer sheets from JSON metadata and a JSONL question bank. Use the web editor, CLI or Python API to export searchable PDFs or page images.
 
@@ -12,7 +12,7 @@ Start the web editor from the repository root.
 docker compose up --build -d
 ```
 
-[Open the editor](http://localhost:8800)
+Choose **English** or **Korean** in the sidebar. [Open the editor](http://localhost:8800)
 
 For the command line, use Python 3.10 or later.
 
