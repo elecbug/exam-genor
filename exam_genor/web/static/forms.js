@@ -29,7 +29,14 @@ export const docNames = {
 };
 const numeric = { type: "number", min: 0 },
   area = { rich: true, wide: true, rows: 3 };
+const choiceLayouts = [
+  ["vertical", "세로"],
+  ["horizontal", "가로"],
+  ["two-column", "2열"],
+  ["auto", "자동"],
+];
 const styleLabels = {
+  choice_layout: "선지 배치",
   layout: "용지 배치",
   columns: "칼럼 수",
   candidate_fields_position: "수험자 정보 위치",
@@ -175,6 +182,55 @@ function metaForm(c) {
         ),
       ),
       el("div", { class: "tag-input" }, add, btn("항목 추가", append, "plus")),
+    ),
+    panel(
+      heading("시험 영역"),
+      ...Object.entries(m.sections ?? {}).map(([key, spec]) =>
+        el(
+          "div",
+          { class: "nested" },
+          heading(key),
+          fields(
+            valueField(c, spec, "title", "영역 제목"),
+            field(
+              "영역 단 수",
+              String(spec.columns ?? ""),
+              (v) => {
+                assign(spec, "columns", v ? Number(v) : null);
+                c.touch();
+              },
+              {
+                choices: [
+                  ["", "스타일 따름"],
+                  ["1", "1단"],
+                  ["2", "2단"],
+                ],
+              },
+            ),
+          ),
+          btn(
+            "영역 삭제",
+            () =>
+              mutate(c, () => {
+                delete m.sections[key];
+                for (const q of c.p.questions)
+                  if (q.section === key) delete q.section;
+              }),
+            "trash",
+          ),
+        ),
+      ),
+      btn(
+        "영역 추가",
+        () =>
+          mutate(c, () => {
+            const sections = (m.sections ??= {});
+            let i = 1;
+            while (Object.hasOwn(sections, "section-" + i)) i++;
+            sections["section-" + i] = { title: "영역 " + i };
+          }),
+        "plus",
+      ),
     ),
   ];
 }
@@ -441,13 +497,22 @@ function questionsForm(c) {
     el("div", { class: "toolbar" }, ...buttons),
   );
   if (!q) return [head];
+  return [head, questionPanel(c, q, "문항 " + String(i + 1).padStart(2, "0"))];
+}
+function questionPanel(c, q, title, child = false) {
   const choice = !!q.choices?.length,
+    answers = Array.isArray(q.answer) ? q.answer : [q.answer],
     selected = new Set(
-      Array.isArray(q.answer)
-        ? q.answer
-        : typeof q.answer === "number"
-          ? [q.answer]
-          : [],
+      choice
+        ? answers
+            .map((a) =>
+              typeof a === "string"
+                ? q.choices.findIndex((v, i) => (v.id ?? String(i + 1)) === a) +
+                  1
+                : a,
+            )
+            .filter((a) => a > 0)
+        : [],
     );
   function saveAnswers() {
     const a = [...selected].sort((a, b) => a - b);
@@ -459,38 +524,66 @@ function questionsForm(c) {
         "div",
         { class: "stack" },
         ...q.choices.map((value, n) => {
+          const object = typeof value === "object" ? value : { text: value };
+          const attach = () => {
+            q.choices[n] = object;
+          };
           const input = richField(
             "선택지 " + (n + 1),
-            value,
+            object.text ?? "",
             (text) => {
-              q.choices[n] = text;
+              object.text = text;
+              if (typeof q.choices[n] === "object") attach();
+              else q.choices[n] = text;
               c.touch();
             },
             { compact: true, rows: 1 },
           );
           return el(
             "div",
-            { class: "inline-row" },
-            check(String(n + 1), selected.has(n + 1), (on) => {
-              if (on) selected.add(n + 1);
-              else selected.delete(n + 1);
-              saveAnswers();
-              c.touch();
-            }),
-            input,
-            btn(
-              "선택지 삭제",
-              () =>
-                mutate(c, () => {
-                  q.choices.splice(n, 1);
-                  const remaining = [...selected];
-                  selected.clear();
-                  for (const s of remaining)
-                    if (s !== n + 1) selected.add(s > n + 1 ? s - 1 : s);
-                  saveAnswers();
-                }),
-              "close",
-              "icon-button",
+            { class: "stack" },
+            el(
+              "div",
+              { class: "inline-row" },
+              check(String(n + 1), selected.has(n + 1), (on) => {
+                if (on) selected.add(n + 1);
+                else selected.delete(n + 1);
+                saveAnswers();
+                c.touch();
+              }),
+              input,
+              btn(
+                "선택지 삭제",
+                () =>
+                  mutate(c, () => {
+                    q.choices.splice(n, 1);
+                    const remaining = [...selected];
+                    selected.clear();
+                    for (const s of remaining)
+                      if (s !== n + 1) selected.add(s > n + 1 ? s - 1 : s);
+                    saveAnswers();
+                  }),
+                "close",
+                "icon-button",
+              ),
+            ),
+            section(
+              "선지 " + (n + 1) + " 설정",
+              field("선지 ID", object.id, (v) => {
+                attach();
+                assign(object, "id", v);
+                saveAnswers();
+                c.touch();
+              }),
+              check("순서 고정", object.fixed, (v) => {
+                attach();
+                object.fixed = v;
+                c.touch();
+              }),
+              blocksEditor(c, object.blocks ?? [], (list) => {
+                attach();
+                object.blocks = list;
+              }),
             ),
           );
         }),
@@ -498,115 +591,179 @@ function questionsForm(c) {
       )
     : valueField(c, q, "answer", "모범 답안", area);
   const figs = q.figures ?? [];
-  return [
-    head,
-    panel(
-      heading("문항 " + String(i + 1).padStart(2, "0")),
+  return panel(
+    heading(title),
+    fields(
+      field(
+        "응답 방식",
+        choice ? "choice" : "written",
+        (v) => {
+          if (
+            !confirm("응답 방식을 바꾸고 기존 선택지와 정답을 초기화할까요?")
+          ) {
+            c.redraw();
+            return;
+          }
+          mutate(c, () => {
+            delete q.answer;
+            if (q.type === "choice" || q.type === "written") q.type = v;
+            if (v === "choice") q.choices = ["", ""];
+            else delete q.choices;
+          });
+        },
+        {
+          choices: [
+            ["choice", "객관식"],
+            ["written", "서술형"],
+          ],
+        },
+      ),
+      valueField(c, q, "points", "배점", numeric),
+      valueField(c, q, "prompt", "문제", area),
+      valueField(c, q, "passage", "지문", area),
+    ),
+    el(
+      "div",
+      { class: "subgroup" },
+      heading(choice ? "선택지 · 정답 체크" : "정답"),
+      choice
+        ? valueField(c, q, "choice_layout", "선지 배치", {
+            choices: [["", "스타일 따름"], ...choiceLayouts],
+          })
+        : null,
+      options,
+    ),
+    section(
+      "해설 · 채점 기준",
+      valueField(c, q, "explanation", "해설", area),
+      valueField(c, q, "rubric", "채점 기준", area),
+    ),
+    section(
+      "분류 · 인쇄 설정",
       fields(
-        field(
-          "응답 방식",
-          choice ? "choice" : "written",
-          (v) => {
-            if (
-              !confirm("응답 방식을 바꾸고 기존 선택지와 정답을 초기화할까요?")
-            ) {
-              c.redraw();
-              return;
-            }
-            mutate(c, () => {
-              delete q.answer;
-              if (q.type === "choice" || q.type === "written") q.type = v;
-              if (v === "choice") q.choices = ["", ""];
-              else delete q.choices;
-            });
-          },
-          {
-            choices: [
-              ["choice", "객관식"],
-              ["written", "서술형"],
-            ],
-          },
-        ),
-        valueField(c, q, "points", "배점", numeric),
-        valueField(c, q, "prompt", "문제", area),
-        valueField(c, q, "passage", "지문", area),
+        valueField(c, q, "id", "문항 ID"),
+        valueField(c, q, "unit", "단원"),
+        valueField(c, q, "difficulty", "난이도"),
+        valueField(c, q, "type", "출제 유형", {
+          placeholder: choice ? "choice" : "written",
+        }),
+        child
+          ? null
+          : field(
+              "공통 지문",
+              q.passage_id ?? "",
+              (v) => {
+                assign(q, "passage_id", v);
+                c.touch();
+              },
+              {
+                choices: [
+                  ["", "사용 안 함"],
+                  ...new Set([
+                    ...Object.keys(c.p.metadata.passages ?? {}),
+                    ...(q.passage_id ? [q.passage_id] : []),
+                  ]),
+                ],
+              },
+            ),
+        valueField(c, q, "answer_lines", "답안 줄 수", numeric),
+        child
+          ? null
+          : valueField(c, q, "section", "시험 영역", {
+              choices: [
+                ["", "없음"],
+                ...Object.entries(c.p.metadata.sections ?? {}).map(
+                  ([id, v]) => [id, v.title || id],
+                ),
+              ],
+            }),
+        child
+          ? null
+          : valueField(c, q, "min_height_mm", "최소 높이 (mm)", numeric),
+        valueField(c, q, "work_space_mm", "풀이 공간 (mm)", numeric),
       ),
-      el(
-        "div",
-        { class: "subgroup" },
-        heading(choice ? "선택지 · 정답 체크" : "정답"),
-        options,
-      ),
-      section(
-        "해설 · 채점 기준",
-        valueField(c, q, "explanation", "해설", area),
-        valueField(c, q, "rubric", "채점 기준", area),
-      ),
-      section(
-        "분류 · 인쇄 설정",
-        fields(
-          valueField(c, q, "id", "문항 ID"),
-          valueField(c, q, "unit", "단원"),
-          valueField(c, q, "difficulty", "난이도"),
-          valueField(c, q, "type", "출제 유형", {
-            placeholder: choice ? "choice" : "written",
-          }),
-          field(
-            "공통 지문",
-            q.passage_id ?? "",
+      ...(child
+        ? []
+        : [
+            ["page_break_before", "이 문항부터 새 페이지"],
+            ["column_break_before", "다음 단에서 시작"],
+            ["span_columns", "문항 전체 너비"],
+          ].map(([key, label]) =>
+            check(label, q[key], (v) => {
+              q[key] = v;
+              c.touch();
+            }),
+          )),
+      child
+        ? null
+        : field(
+            "문항 나눔",
+            q.keep_together == null ? "" : String(q.keep_together),
             (v) => {
-              assign(q, "passage_id", v);
+              if (!v) delete q.keep_together;
+              else q.keep_together = v === "true";
               c.touch();
             },
             {
               choices: [
-                ["", "사용 안 함"],
-                ...new Set([
-                  ...Object.keys(c.p.metadata.passages ?? {}),
-                  ...(q.passage_id ? [q.passage_id] : []),
-                ]),
+                ["", "자동"],
+                ["true", "한 단에 유지"],
+                ["false", "나누기 허용"],
               ],
             },
           ),
-          valueField(c, q, "answer_lines", "답안 줄 수", numeric),
-          valueField(c, q, "work_space_mm", "풀이 공간 (mm)", numeric),
-        ),
-        check("이 문항부터 새 페이지", q.page_break_before, (v) => {
-          q.page_break_before = v;
-          c.touch();
-        }),
-      ),
-      section(
-        "문항 이미지",
-        ...figs.map((f, n) => {
-          const fig = typeof f === "string" ? { file: f } : f;
-          return el(
-            "div",
-            { class: "nested" },
-            moves(c, figs, n),
-            imageFields(c, fig, () => {
-              figs[n] = fig;
-              c.touch();
-            }),
-          );
-        }),
-        btn(
-          "이미지 배치",
-          () =>
-            mutate(c, () => {
-              (q.figures ??= []).push({
-                file: Object.keys(c.p.figures)[0] ?? "",
-              });
-            }),
-          "plus",
-        ),
-      ),
-      section(
-        "본문 블록",
-        blocksEditor(c, q.blocks ?? [], (list) => (q.blocks = list)),
+    ),
+    section(
+      "문항 이미지",
+      ...figs.map((f, n) => {
+        const fig = typeof f === "string" ? { file: f } : f;
+        return el(
+          "div",
+          { class: "nested" },
+          moves(c, figs, n),
+          imageFields(c, fig, () => {
+            figs[n] = fig;
+            c.touch();
+          }),
+        );
+      }),
+      btn(
+        "이미지 배치",
+        () =>
+          mutate(c, () => {
+            (q.figures ??= []).push({
+              file: Object.keys(c.p.figures)[0] ?? "",
+            });
+          }),
+        "plus",
       ),
     ),
-  ];
+    section(
+      "본문 블록",
+      blocksEditor(c, q.blocks ?? [], (list) => (q.blocks = list)),
+    ),
+    child
+      ? null
+      : section(
+          "소문항",
+          ...(q.subquestions ?? []).map((part, n) =>
+            el(
+              "div",
+              { class: "nested" },
+              moves(c, q.subquestions, n),
+              questionPanel(c, part, "소문항 " + (n + 1), true),
+            ),
+          ),
+          btn(
+            "소문항 추가",
+            () =>
+              mutate(c, () => {
+                (q.subquestions ??= []).push({ prompt: "" });
+              }),
+            "plus",
+          ),
+        ),
+  );
 }
 function passagesForm(c) {
   const map = c.p.metadata.passages ?? {};
@@ -639,6 +796,15 @@ function passagesForm(c) {
               "icon-button",
             ),
           ),
+          check("지문 전체 너비", body?.span_columns, (v) =>
+            mutate(c, () => {
+              const blocks =
+                typeof body === "string"
+                  ? [{ type: "text", text: body }]
+                  : (body.blocks ?? body);
+              map[id] = v ? { blocks, span_columns: true } : blocks;
+            }),
+          ),
           typeof body === "string"
             ? el(
                 "div",
@@ -661,7 +827,7 @@ function passagesForm(c) {
                   "list",
                 ),
               )
-            : blocksEditor(c, body),
+            : blocksEditor(c, body.blocks ?? body),
         ),
       ),
       el(
@@ -775,6 +941,8 @@ function stylesForm(c) {
             ["2", "2단"],
           ],
         });
+      if (k === "choice_layout")
+        return field(label, val, set, { choices: choiceLayouts });
       if (k === "candidate_fields_position")
         return field(label, val, set, {
           choices: [
@@ -816,6 +984,7 @@ function selectionForm(c) {
         ["range", "범위 지정"],
         ["random", "무작위"],
         ["blueprint", "조건별 출제"],
+        ["manifest", "확정 순서 불러오기"],
       ],
       wide: true,
     }),
@@ -828,14 +997,83 @@ function selectionForm(c) {
     form.push(
       valueField(c, s, "count", "뽑을 문항 수", { ...numeric, min: 1 }),
     );
-  if (mode === "random" || mode === "blueprint")
+  if (
+    mode === "random" ||
+    mode === "blueprint" ||
+    (s.forms && mode !== "manifest")
+  )
     form.push(
       valueField(c, s, "seed", "무작위 시드", {
         type: "number",
         placeholder: "17",
       }),
     );
-  form.push(valueField(c, s, "total_points", "예상 총점", numeric));
+  if (mode === "manifest") {
+    const file = el("input", {
+      type: "file",
+      accept: ".json",
+      "aria-label": "순서 파일 선택",
+    });
+    file.onchange = async () => {
+      if (!file.files.length) return;
+      try {
+        const manifest = JSON.parse(await file.files[0].text());
+        if (manifest?.version !== 1 || !Array.isArray(manifest.questions))
+          throw Error();
+        mutate(c, () => {
+          s.manifest = manifest;
+        });
+      } catch {
+        file.setCustomValidity(
+          "올바른 유형별 manifest JSON 파일을 선택하세요.",
+        );
+        file.reportValidity();
+      }
+    };
+    form.push(
+      el(
+        "label",
+        { class: "field wide" },
+        el(
+          "span",
+          {},
+          s.manifest ? s.manifest.form + "형 순서 파일" : "순서 파일",
+        ),
+        file,
+      ),
+    );
+  } else {
+    form.push(
+      valueField(c, s, "total_points", "목표 총점", numeric),
+      field(
+        "시험지 유형",
+        String(s.forms ?? ""),
+        (v) => mutate(c, () => assign(s, "forms", v ? Number(v) : null)),
+        {
+          choices: [
+            ["", "단일 시험지"],
+            ...Array.from({ length: 26 }, (_, i) => [
+              String(i + 1),
+              i === 0 ? "A형" : "A~" + String.fromCharCode(65 + i) + "형",
+            ]),
+          ],
+        },
+      ),
+    );
+    if (s.forms) {
+      for (const [key, label] of [
+        ["shuffle_questions", "유형별 문항 순서 변경"],
+        ["shuffle_choices", "유형별 선지 순서 변경"],
+      ]) {
+        form.push(
+          check(label, s[key] ?? true, (v) => {
+            s[key] = v;
+            c.touch();
+          }),
+        );
+      }
+    }
+  }
   const out = [panel(fields(...form))];
   if (mode === "blueprint")
     out.push(

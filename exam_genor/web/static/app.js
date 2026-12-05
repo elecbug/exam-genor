@@ -858,26 +858,20 @@ function generate() {
       try {
         const name = baseName(),
           kind = project.settings.document || "exam";
-        const r = await api("render/download", "POST", {
-          project,
-          allow_blank: true,
-        });
-        const blank = r.headers.get("X-Exam-Blank-Template") === "1";
+        const r = await api("render/download", "POST", { project });
         const blob = await r.blob();
         saveFile(
           blob,
           name +
             "." +
             kind +
-            (blank ? ".blank" : "") +
+            (project.settings.forms && project.settings.mode !== "manifest"
+              ? ".forms"
+              : "") +
             (r.headers.get("content-type").includes("pdf") ? ".pdf" : ".zip"),
         );
         modal.close();
-        note(
-          blank
-            ? "출제 내용을 확인하세요. 빈 양식을 내려받았습니다."
-            : "다운로드를 시작했습니다.",
-        );
+        note("다운로드를 시작했습니다.");
       } finally {
         go.disabled = false;
         go.textContent = "생성 후 내려받기";

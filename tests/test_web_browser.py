@@ -3,6 +3,7 @@ import os
 import tempfile
 import threading
 import unittest
+import zipfile
 from contextlib import contextmanager
 from importlib.util import find_spec
 from pathlib import Path
@@ -34,6 +35,49 @@ def workspace_page():
 @unittest.skipUnless(os.environ.get("EXAM_BROWSER_BIN") and find_spec("playwright") and find_spec("flask"),
                      "browser integration requires Playwright and EXAM_BROWSER_BIN")
 class BrowserTests(unittest.TestCase):
+    def test_edit_compound_question_download_forms_and_replay(self):
+        from playwright.sync_api import expect
+
+        with workspace_page() as page:
+            nav = page.get_by_role("navigation")
+            modal = page.locator("#modal")
+            nav.get_by_role("button", name="문제은행").click()
+            page.get_by_label("선지 배치", exact=True).select_option("two-column")
+            page.get_by_text("선지 1 설정", exact=True).click()
+            page.get_by_label("선지 ID", exact=True).first.fill("first-option")
+            page.get_by_label("순서 고정", exact=True).first.check()
+            page.get_by_text("소문항", exact=True).click()
+            page.get_by_role("button", name="소문항 추가").click()
+            page.get_by_label("문제", exact=True).nth(1).fill("Explain your choice.")
+            page.get_by_label("모범 답안", exact=True).fill("A model answer.")
+            page.locator("#raw-mode").click()
+            q = json.loads(page.locator("#raw-text").input_value())[0]
+            self.assertEqual(q["choice_layout"], "two-column")
+            self.assertTrue(q["choices"][0]["fixed"])
+            self.assertEqual(q["subquestions"][0]["prompt"], "Explain your choice.")
+            page.locator("#form-mode").click()
+            nav.get_by_role("button", name="출제 설정").click()
+            page.get_by_label("시험지 유형").select_option("2")
+            page.locator("#generate").click()
+            with page.expect_download() as batch:
+                modal.get_by_role("button", name="생성 후 내려받기").click()
+            with zipfile.ZipFile(batch.value.path()) as archive:
+                self.assertIn("A/exam.pdf", archive.namelist())
+                self.assertIn("B/exam.pdf", archive.namelist())
+                manifest = archive.read("B/form.manifest.json")
+                row = next(q for q in json.loads(manifest)["questions"] if q["position"] == 1)
+                self.assertEqual(row["choices"][0], "first-option")
+            page.get_by_label("문항 선택", exact=True).select_option("manifest")
+            page.get_by_label("순서 파일 선택").set_input_files({
+                "name": "form.manifest.json", "mimeType": "application/json", "buffer": manifest})
+            page.get_by_role("button", name="출제 결과 확인").click()
+            expect(modal.locator("ol li").first).to_be_visible()
+            page.keyboard.press("Escape")
+            page.locator("#generate").click()
+            with page.expect_download() as replay:
+                modal.get_by_role("button", name="생성 후 내려받기").click()
+            self.assertTrue(replay.value.path().read_bytes().startswith(b"%PDF"))
+
     def test_save_and_apply_account_styles_to_an_untitled_form(self):
         from playwright.sync_api import expect
 
@@ -76,9 +120,8 @@ class BrowserTests(unittest.TestCase):
             expect(page.locator("#preview-note")).to_contain_text("빈 양식 미리보기")
             expect(page.locator("#paper")).to_be_visible()
             page.locator("#generate").click()
-            with page.expect_download() as blank:
-                modal.get_by_role("button", name="생성 후 내려받기").click()
-            self.assertEqual(blank.value.suggested_filename, "시험지.exam.blank.pdf")
+            modal.get_by_role("button", name="생성 후 내려받기").click()
+            expect(page.locator("#modal-error")).to_contain_text("1번 문항")
 
     def test_preview_zoom_fits_scrolls_and_survives_page_changes(self):
         from playwright.sync_api import expect

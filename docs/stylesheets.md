@@ -1,0 +1,60 @@
+# Stylesheets and page layout
+
+[Home](../README.md) · [한국어](stylesheets.kr.md)
+
+Pass a UTF-8 JSON stylesheet with `--style` for either output format. Include only the settings you want to change. The following file centers the title, leaves a wider left margin for binding and prints an undated worksheet with answer lines and hidden scores.
+
+```json
+{
+  "margins_mm": {"left": 22},
+  "spacing_mm": {"questions": 8},
+  "alignment": {"title": "center"},
+  "show": {"date": false, "points": false, "answer_lines": true}
+}
+```
+
+Try the supplied [example stylesheet](../examples/science.style.json) with the science question bank.
+
+```sh
+exam-genor examples/science.meta.json examples/science.questions.jsonl --style examples/science.style.json -o build/styled-science.pdf
+```
+
+| Group | Settings and defaults | Effect |
+| --- | --- | --- |
+| `layout` | `columns` 2, `candidate_fields_position` `"top"` | Choose one or two columns. `choice_layout` defaults to `vertical`. Place candidate fields at the top of the first page or above its footer with `"bottom"`. |
+| `figures` | `width_percent` 100 | Default image width as a percentage of the question column. Each image can override it. |
+| `margins_mm` | `top` 17, `right` 17, `bottom` 19, `left` 17 | A4 page margins in millimeters. The bottom margin includes the footer. |
+| `spacing_mm` | `columns` 10, `questions` 6, `choices` 1.2, `answer_lines` 7 | Gutter between columns, gap between questions, gap between choices and height of each ruled answer row, in millimeters. |
+| `alignment` | `title`, `prompt`, `passage`, `choices` all default to `"left"` | Each accepts `"left"`, `"center"` or `"right"`. Prompt, passage and choice text also accept `"justify"`. |
+| `font_size_pt` | `title` 26, `body` 10 | Point sizes for the title and question text. Body size also applies to passages and choices. |
+| `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 | Six-digit hex color strings for text, accents, secondary labels, rules and the instruction panel. |
+| `show` | Field switches default to `true`, `column_divider` defaults to `false` | Select which fields and rules appear, as listed below. |
+
+### Choose what appears
+
+Use JSON booleans in `show` to control visibility across the exam.
+
+| Keys | Where they appear |
+| --- | --- |
+| `title`, `organization`, `date`, `duration_minutes`, `instructions` | Individual fields in the first-page header. Hiding the title also omits it from the PDF title metadata. |
+| `subject` | Subject in the first-page header and each page footer |
+| `question_count` | Number of selected questions in the header |
+| `candidate_fields` | All candidate information fields declared in the metadata, in their original order |
+| `page_numbers` | Current and total pages in the footer |
+| `points` | Point value in parentheses at the end of each prompt that specifies one |
+| `answer_lines` | Ruled writing space below each question. Set this to `false` for a separate answer sheet. Setting it to `true` uses each question’s line count. |
+| `column_divider` | Set to `true` to draw a vertical line down the middle of the two-column gutter. It starts below the header and ends above the footer on each page. Single-column papers always use the full text width. |
+
+Hidden fields and answer lines release their space. When every field in a header or footer is hidden, its divider is omitted too. The `language` metadata setting controls the language of printed labels.
+
+## Question overrides
+
+| Field | Behavior |
+| --- | --- |
+| `choice_layout` | Overrides `layout.choice_layout`. `vertical` prints one choice per row, `horizontal` uses one row, `two-column` uses two cells per row. `auto` measures text against the available width and chooses a row, two columns or a vertical list. |
+| `column_break_before` | Start in the next column, or on the next page in single-column flow. |
+| `span_columns` | Give the entire question the full text width. Subsequent questions resume their section layout. |
+| `keep_together` | `true` keeps a question together if it fits a fresh column. `false` permits splitting. Omit for automatic handling. |
+| `min_height_mm` | Reserve at least this height, including the question content. |
+
+Sections can set `columns` to 1 or 2. Within mixed layouts the divider is drawn only in two-column regions. The teacher key and answer sheet stay single-column.

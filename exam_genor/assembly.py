@@ -6,7 +6,47 @@ import random
 from .bank import ExamError, read_json_object, select_questions
 
 
-def _draw_quotas(bank, quotas, rng):
+def _score_draw(bank, pools, quotas, target, rng):
+    """Track reachable quota counts and scores, using each candidate at most once."""
+    counts = tuple(rule["selected"] for rule in quotas)
+    start = ((0,) * len(counts), 0)
+    goal = (counts, target)
+    parents = {start: None}
+    eligible = defaultdict(list)
+    for rule, pool in enumerate(pools):
+        for index in pool:
+            eligible[index].append(rule)
+    candidates = [i for i in eligible if bank[i]["points"] is not None and bank[i]["points"] <= target]
+    scores = sorted(bank[i]["points"] for i in candidates)
+    required = sum(counts)
+    impossible = f"no selection satisfies the quotas and target of {target} points"
+    if len(scores) < required or not sum(scores[:required]) <= target <= sum(scores[-required:]):
+        raise ExamError(impossible)
+    rng.shuffle(candidates)
+    for index in candidates:
+        points = bank[index]["points"]
+        for state in tuple(parents):
+            used, score = state
+            if score + points > target:
+                continue
+            for rule in eligible[index]:
+                if used[rule] >= counts[rule]:
+                    continue
+                updated = list(used)
+                updated[rule] += 1
+                new = (tuple(updated), score + points)
+                if new not in parents:
+                    parents[new] = (state, rule, index)
+        if goal in parents:
+            groups = [[] for _ in counts]
+            while goal != start:
+                goal, rule, index = parents[goal]
+                groups[rule].append(bank[index])
+            return [q for group in groups for q in group]
+    raise ExamError(impossible)
+
+
+def _draw_quotas(bank, quotas, rng, target=None):
     if not isinstance(quotas, list) or not quotas:
         raise ExamError("quotas must be a nonempty array")
     pools, slot_rules, counts = [], [], []
@@ -73,12 +113,23 @@ def _draw_quotas(bank, quotas, rng):
             break
         else:
             raise ExamError(f"quota {slot_rules[start] + 1}: overlapping quotas need more distinct questions")
-    return [bank[allocation[i]] for i in range(len(slot_rules))], counts
+    selected = [bank[allocation[i]] for i in range(len(slot_rules))]
+    if target is not None and (any(q["points"] is None for q in selected)
+                               or sum(q["points"] for q in selected) != target):
+        selected = _score_draw(bank, pools, counts, target, rng)
+    return selected, counts
 
 
 def assemble(bank, passages, *, question_range=None, random_count=None, seed=None,
-             blueprint_path=None, total_points=None):
+             blueprint_path=None, total_points=None, sections=None):
+    if total_points is not None and (type(total_points) is not int or total_points < 0):
+        raise ExamError("expected total_points must be a nonnegative integer")
+    passage_sections = {}
     for q in bank:
+        if q["section"] and q["section"] not in (sections or {}):
+            raise ExamError(f"unknown section {q['section']!r}")
+        if q["passage_id"] and passage_sections.setdefault(q["passage_id"], q["section"]) != q["section"]:
+            raise ExamError("questions sharing a passage_id must belong to the same section")
         if q["passage_id"] and q["passage_id"] not in passages:
             raise ExamError(f"bank position {q['position']}: unknown passage_id {q['passage_id']!r}")
     if seed is None and (random_count is not None or blueprint_path is not None):
@@ -96,7 +147,9 @@ def assemble(bank, passages, *, question_range=None, random_count=None, seed=Non
             if total_points is not None and total_points != plan["total_points"]:
                 raise ExamError("conflicting expected point totals")
             total_points = plan["total_points"]
-        selected, quotas = _draw_quotas(bank, plan.get("quotas"), random.Random(seed))
+        selected, quotas = _draw_quotas(bank, plan.get("quotas"), random.Random(seed), total_points)
+    elif random_count is not None and question_range is None and total_points is not None:
+        selected, _ = _draw_quotas(bank, [{"count": random_count}], random.Random(seed), total_points)
     else:
         selected = select_questions(bank, question_range=question_range, random_count=random_count, seed=seed)
     missing = sum(q["points"] is None for q in selected)
@@ -107,6 +160,10 @@ def assemble(bank, passages, *, question_range=None, random_count=None, seed=Non
         if missing or points != total_points:
             raise ExamError(f"expected {total_points} points, selected {points} ({missing} unscored questions)")
 
+    by_section = defaultdict(list)
+    for q in selected:
+        by_section[q["section"]].append(q)
+    selected = [q for group in by_section.values() for q in group]
     groups = defaultdict(list)
     for q in sorted(selected, key=lambda q: q["position"]):
         if q["passage_id"]:
@@ -119,11 +176,14 @@ def assemble(bank, passages, *, question_range=None, random_count=None, seed=Non
         elif pid in groups:
             members = groups.pop(pid)
             start = len(ordered) + 1
-            first = dict(members[0], shared_blocks=passages[pid], passage_end=start + len(members) - 1)
+            passage = passages[pid]
+            first = dict(members[0], shared_blocks=passage["blocks"], shared_span=passage["span_columns"],
+                         passage_end=start + len(members) - 1)
             ordered.extend([first, *members[1:]])
     report = {
         "count": len(ordered), "points": points, "unscored": missing, "seed": seed, "quotas": quotas,
-        "missing_answers": [i for i, q in enumerate(ordered, 1) if q["answer"] is None],
+        "missing_answers": [i for i, q in enumerate(ordered, 1) if (any(s["answer"] is None for s in q["subquestions"])
+                            or (not q["subquestions"] and q["answer"] is None))],
         "questions": [{"number": i, "position": q["position"], "id": q["id"] or None,
                        "points": q["points"]} for i, q in enumerate(ordered, 1)],
     }

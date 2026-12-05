@@ -19,7 +19,6 @@
 #let gutter = style.spacing_mm.columns * 1mm
 #let document-kind = exam.document
 #let column-count = if document-kind == "exam" { style.layout.columns } else { 1 }
-#let draw-divider = column-count == 2 and show-field.column_divider
 #let body-width = 210mm - margins.left - margins.right
 #let column-width = (body-width - (column-count - 1) * gutter) / column-count
 #let body-height = 297mm - margins.top - margins.bottom
@@ -50,26 +49,26 @@
     })
     align(left, raw(wrapped, block: true))
   }))
-#let inline-parts(parts) = {
+#let inline-parts(parts, limit) = {
   for part in parts {
     if type(part) == str { text(part) }
-    else if part.kind == "strong" { text(weight: "bold", inline-parts(part.children)) }
-    else if part.kind == "em" { text(style: "italic", inline-parts(part.children)) }
-    else if part.kind == "s" { strike(inline-parts(part.children)) }
-    else if part.kind == "u" { underline(inline-parts(part.children)) }
+    else if part.kind == "strong" { text(weight: "bold", inline-parts(part.children, limit)) }
+    else if part.kind == "em" { text(style: "italic", inline-parts(part.children, limit)) }
+    else if part.kind == "s" { strike(inline-parts(part.children, limit)) }
+    else if part.kind == "u" { underline(inline-parts(part.children, limit)) }
     else if part.kind == "code" { raw(part.text) }
     else if part.kind == "code_block" { code-block(part.text) }
     else if part.kind == "math" {
       context {
         let natural = (part.width_em * 1em).to-absolute()
-        let width = calc.min(natural, column-width)
+        let width = calc.min(natural, limit)
         let scale = width / natural
         box(baseline: part.depth_em * scale * 1em, image(bytes(part.svg), alt: part.latex, width: width))
       }
     }
   }
 }
-#let prose(value) = if type(value) == str { text(value) } else { inline-parts(value.parts) }
+#let prose(value, limit: column-width) = if type(value) == str { text(value) } else { inline-parts(value.parts, limit) }
 #let prompt-text(value) = text(weight: if type(value) == str { "bold" } else { "regular" }, prose(value))
 
 #let has-title = show-field.title and meta.title != ""
@@ -79,18 +78,24 @@
 #set block(spacing: 6pt)
 #set page(
   paper: "a4", margin: margins,
-  background: if draw-divider { context {
-    let start = locate(<question-area-start>).position()
+  background: if document-kind == "exam" and show-field.column_divider { context {
     let page = here().page()
-    if page >= start.page {
-      let y = if page == start.page { start.y } else { margins.top }
-      let end-y = 297mm - margins.bottom
-      if bottom-fields and page == 1 {
-        end-y = locate(<candidate-panel>).position().y - field-clearance
-      }
-      if end-y > y {
-        place(top + left, dx: margins.left + body-width / 2, dy: y,
-          line(end: (0pt, end-y - y), stroke: 0.5pt + rule))
+    let markers = query(<column-start>)
+    for (i, mark) in markers.enumerate() {
+      let start = mark.location().position()
+      let next = markers.at(i + 1, default: none)
+      let end = if next != none { next.location().position() }
+      if mark.value == 2 and page >= start.page and (end == none or page <= end.page) {
+        let y = if page == start.page { start.y } else { margins.top }
+        let bottom = 297mm - margins.bottom
+        if end != none and page == end.page { bottom = calc.min(bottom, end.y) }
+        if bottom-fields and page == 1 {
+          bottom = calc.min(bottom, locate(<candidate-panel>).position().y - field-clearance)
+        }
+        if bottom > y {
+          place(top + left, dx: margins.left + body-width / 2, dy: y,
+            line(end: (0pt, bottom - y), stroke: 0.5pt + rule))
+        }
       }
     }
   } },
@@ -111,6 +116,7 @@
   let date = visible-text("date")
   let instructions = if document-kind == "exam" { visible-text("instructions") } else { "" }
   let details = ()
+  if "form" in exam { details.push(if ko { exam.form + "형" } else { "Form " + exam.form }) }
   if subject != "" { details.push(prose(subject)) }
   if show-field.question_count {
     details.push(if ko { str(bank.len()) + "문항" } else {
@@ -160,23 +166,24 @@
   }
 }
 
-#let question-image(fig) = context {
+#let question-image(fig) = layout(size => {
+  let column-width = size.width
   let path = "/" + fig.file
   let width = if "width_mm" in fig { calc.min(column-width, fig.width_mm * 1mm) } else {
     column-width * (fig.at("width_percent", default: style.figures.width_percent) / 100)
   }
   let picture = image(path, width: width)
   if measure(picture).height > body-height { image(path, height: body-height) } else { picture }
-}
+})
 
 #let rich-content(entry) = {
   if entry.type == "text" { prose(entry.text) }
   else if entry.type == "code" { code-block(entry.text) }
-  else if entry.type == "math" { context {
+  else if entry.type == "math" { layout(size => {
     let formula = image(bytes(entry.svg), alt: entry.latex)
-    let width = calc.min(measure(formula).width, column-width)
+    let width = calc.min(measure(formula).width, size.width)
     align(center, image(bytes(entry.svg), alt: entry.latex, width: width))
-  } }
+  }) }
   else if entry.type == "image" { align(center, question-image(entry.figure)) }
   else if entry.type == "table" {
     let rows = entry.rows
@@ -200,8 +207,8 @@
             piece.body
           }
         }
-        context block(width: 100%, spacing: 0pt,
-          breakable: measure(combined, width: column-width).height > body-height, combined)
+        layout(size => block(width: 100%, spacing: 0pt,
+          breakable: measure(combined, width: size.width).height > body-height, combined))
       }
       run = ()
     }
@@ -215,14 +222,60 @@
   [~#box(text(size: 0.9em, fill: muted, "(" + str(points) + unit + ")"))]
 }
 
-#let question(number, q) = {
-  if "shared_blocks" in q {
-    let span = if q.passage_end == number { str(number) } else { str(number) + "–" + str(q.passage_end) }
-    text(fill: accent, weight: "bold", "[" + span + "] " + if ko { "공통 자료" } else { "Shared material" })
-    print-parts(parts-for(q.shared_blocks))
-    v(3mm)
+#let choice-parts(q, width) = {
+  let choices = q.choices
+  if choices.len() == 0 { return () }
+  let mode = if q.choice_layout == none { style.layout.choice_layout } else { q.choice_layout }
+  let count = 1
+  if mode == "two-column" { count = calc.min(2, choices.len()) }
+  if mode == "horizontal" { count = choices.len() }
+  if mode == "auto" {
+    let widest = 0pt
+    for (i, choice) in choices.enumerate() {
+      let content-width = measure(prose(choice.text)).width
+      for b in choice.blocks {
+        let preferred = if b.type == "text" { measure(prose(b.text)).width }
+          else if b.type == "code" { measure(raw(b.text)).width + 4mm }
+          else if b.type == "math" { measure(image(bytes(b.svg))).width }
+          else if b.type == "table" {
+            b.rows.flatten().map(cell => measure(prose(cell)).width + 3.2mm).sorted().last() * b.rows.first().len()
+          } else { b.figure.at("width_mm", default: 32) * 1mm }
+        content-width = calc.max(content-width, preferred)
+      }
+      widest = calc.max(widest, content-width + measure(numbering("(1)", i + 1)).width + 3mm)
+    }
+    if widest * choices.len() + 3mm * (choices.len() - 1) <= width { count = choices.len() }
+    else if widest * 2 + 3mm <= width { count = 2 }
   }
-  let label = question-label(number)
+  let rows = ()
+  for start in range(0, choices.len(), step: count) {
+    let cells = ()
+    let cell-width = (width - (count - 1) * 3mm) / count
+    for i in range(start, calc.min(start + count, choices.len())) {
+      let c = choices.at(i)
+      cells.push(grid(columns: (auto, 1fr), gutter: 1.8mm,
+        text(size: 9pt, fill: accent, numbering("(1)", i + 1)),
+        aligned(style.alignment.choices, {
+          if c.text != "" { prose(c.text, limit: calc.max(1pt, cell-width - measure(numbering("(1)", i + 1)).width - 2mm)) }
+          print-parts(parts-for(c.blocks))
+        })))
+    }
+    rows.push((body: grid(columns: (1fr,) * count, column-gutter: 3mm, ..cells),
+      keep: false, gap: if start == 0 { 1.8mm } else { style.spacing_mm.choices * 1mm }))
+  }
+  rows
+}
+
+#let shared-passage(number, q) = {
+  let span = if q.passage_end == number { str(number) } else { str(number) + "–" + str(q.passage_end) }
+  text(fill: accent, weight: "bold", "[" + span + "] " + if ko { "공통 자료" } else { "Shared material" })
+  print-parts(parts-for(q.shared_blocks))
+  v(3mm)
+}
+
+#let question(number, q, width, sub: false) = {
+  if "shared_blocks" in q and not q.shared_span { shared-passage(number, q) }
+  let label = if sub { numbering("(a)", number) } else { question-label(number) }
   aligned(style.alignment.prompt, [
     #text(size: 1.1em, weight: "bold", fill: accent, label)~#prompt-text(q.prompt)#score(q.points)
   ])
@@ -236,13 +289,7 @@
     align(center, question-image(fig))
   }
   let parts = parts-for(q.blocks)
-  for (i, choice) in q.choices.enumerate() {
-    let row = grid(columns: (auto, 1fr), gutter: 1.8mm,
-      text(size: 9pt, fill: accent, numbering("(1)", i + 1)),
-      aligned(style.alignment.choices, prose(choice)))
-    parts.push((body: row, keep: false, gap: if i == 0 { 1.8mm } else { style.spacing_mm.choices * 1mm }))
-  }
-  print-parts(parts)
+  print-parts(parts + choice-parts(q, width))
   if show-field.answer_lines {
     for _ in range(q.answer_lines) {
       block(width: 100%, height: style.spacing_mm.answer_lines * 1mm,
@@ -250,10 +297,14 @@
     }
   }
   if q.work_space_mm > 0 { block(width: 100%, height: q.work_space_mm * 1mm, spacing: 0pt)[] }
+  for (i, part) in q.subquestions.enumerate() {
+    v(2mm)
+    question(i + 1, part, width, sub: true)
+  }
 }
 
-#let companion(number, q) = {
-  text(weight: "bold", fill: accent, question-label(number))
+#let companion(number, q, sub: false) = {
+  text(weight: "bold", fill: accent, if sub { numbering("(a)", number) } else { question-label(number) })
   h(2mm)
   if document-kind == "answer-key" {
     prompt-text(q.prompt)
@@ -263,27 +314,35 @@
     let answer = if q.answer == none { if ko { "미입력" } else { "Not provided" } }
       else if type(q.answer) == array { q.answer.map(i => numbering("(1)", i)).join(", ") }
       else { prose(q.answer) }
-    text(weight: "bold", if ko { "정답  " } else { "Answer  " })
-    text(answer)
+    if q.answer != none or q.subquestions.len() == 0 {
+      text(weight: "bold", if ko { "정답  " } else { "Answer  " }); text(answer)
+    }
     if q.explanation != "" { v(1mm); text(if ko { "해설  " } else { "Explanation  " }); prose(q.explanation) }
     if q.rubric != "" { v(1mm); text(if ko { "채점 기준  " } else { "Rubric  " }); prose(q.rubric) }
   } else if q.choices.len() > 0 {
     for i in range(q.choices.len()) { text(numbering("(1)", i + 1)); h(3mm, weak: true) }
-  } else {
+  } else if q.subquestions.len() == 0 or q.answer_lines > 0 {
     for _ in range(calc.max(1, q.answer_lines)) {
       block(width: 100%, height: style.spacing_mm.answer_lines * 1mm, stroke: (bottom: 0.45pt + rule))[]
     }
     if q.work_space_mm > 0 { block(width: 100%, height: q.work_space_mm * 1mm, spacing: 0pt)[] }
   }
+  for (i, child) in q.subquestions.enumerate() { v(2mm); companion(i + 1, child, sub: true) }
 }
 
 #if bottom-fields {
   place(bottom, float: true, clearance: field-clearance, [#field-grid <candidate-panel>])
 }
 #masthead
-#let print-run(items, first) = context {
+#let print-run(entries, first, count) = context {
+  let column-width = (body-width - (count - 1) * gutter) / count
+  let items = entries.map(e => {
+    if document-kind == "exam" { question(e.n, e.q, column-width) } else { companion(e.n, e.q) }
+  })
   // Balance a short paper by its printed heights, including wrapped choices.
-  let heights = items.map(item => measure(item, width: column-width).height)
+  let natural = items.map(item => measure(item, width: column-width).height)
+  let heights = natural.enumerate().map(pair => calc.max(pair.last(),
+    if document-kind == "exam" { entries.at(pair.first()).q.min_height_mm * 1mm } else { 0pt }))
   let available = body-height
   if first {
     available -= measure(masthead, width: body-width).height
@@ -291,7 +350,7 @@
   }
   let total = heights.sum() + gap * (items.len() - 1)
   let split = none
-  if column-count == 2 and items.len() > 1 and total <= 2 * available + gap {
+  if count == 2 and not entries.any(e => e.force) and items.len() > 1 and total <= 2 * available + gap {
     let left = 0pt
     let best = none
     for i in range(1, items.len()) {
@@ -305,31 +364,50 @@
       left += gap
     }
   }
-  columns(column-count, gutter: gutter, {
+  [#metadata(count) <column-start>]
+  columns(count, gutter: gutter, {
     for (i, item) in items.enumerate() {
-      if i == split { colbreak() }
-      // Long questions may continue across columns and pages.
-      let item-block = block(width: 100%, breakable: heights.at(i) > available,
-        above: 0pt, below: gap, item)
-      if draw-divider and first and i == 0 { [#item-block <question-area-start>] } else { item-block }
+      let e = entries.at(i)
+      if i == split or (e.force and i > 0) { colbreak() }
+      let minimum = if document-kind == "exam" { e.q.min_height_mm * 1mm } else { 0pt }
+      block(width: 100%, breakable: e.q.keep_together == false or heights.at(i) > (if e.q.keep_together == true { body-height } else { available }),
+        above: 0pt, below: gap, {
+          item
+          if minimum > natural.at(i) { v(minimum - natural.at(i), weak: false) }
+        })
     }
   })
 }
 #{
-  let items = ()
+  let entries = ()
   let first = true
+  let current = column-count
+  let previous-section = none
   for (i, q) in bank.enumerate() {
-    if document-kind == "exam" and q.page_break_before and i > 0 {
-      print-run(items, first)
-      pagebreak()
-      items = ()
+    let section = meta.sections.at(q.section, default: (:))
+    let section-cols = section.at("columns", default: none)
+    let count = if document-kind != "exam" or q.span_columns { 1 }
+      else if section-cols != none { section-cols } else { column-count }
+    let new-section = q.section != previous-section
+    let force = document-kind == "exam" and q.column_break_before
+    let page = document-kind == "exam" and (q.page_break_before or (force and count == 1))
+    let wide-passage = document-kind == "exam" and q.at("shared_span", default: false)
+    let title = if new-section { section.at("title", default: "") } else { "" }
+    if entries.len() > 0 and (page or count != current or new-section or wide-passage) {
+      print-run(entries, first, current)
+      if page { pagebreak() } else { v(gap, weak: true) }
+      entries = ()
       first = false
     }
-    items.push(if document-kind == "exam" { question(i + 1, q) } else { companion(i + 1, q) })
+    if title != "" or wide-passage {
+      [#metadata(1) <column-start>]
+      if title != "" { block(sticky: true, below: 2mm, text(weight: "bold", fill: accent, title)) }
+      if wide-passage { shared-passage(i + 1, q) }
+    }
+    current = count
+    previous-section = q.section
+    entries.push((q: q, n: i + 1, force: force))
   }
-  if items.len() > 0 {
-    print-run(items, first)
-  } else {
-    [#block(height: 0pt, spacing: 0pt)[] <question-area-start>]
-  }
+  if entries.len() > 0 { print-run(entries, first, current) }
+  else { [#metadata(column-count) <column-start>] }
 }

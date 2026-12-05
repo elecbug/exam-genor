@@ -1,0 +1,139 @@
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from xml.etree import ElementTree
+
+from exam_genor import ExamError, check_exam, generate_exam
+
+
+class FormTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.meta = self.root / "test.meta.json"
+        self.bank = self.root / "test.questions.jsonl"
+        self.style = self.root / "test.style.json"
+        self.meta.write_text(json.dumps({"language": "en"}))
+        self.style.write_text(json.dumps({"layout": {"columns": 1}}))
+
+    def questions(self, *records):
+        self.bank.write_text("\n".join(json.dumps(q) for q in records), encoding="utf-8")
+
+    def render(self, name, **options):
+        return generate_exam(self.meta, self.bank, self.root / name, style_path=self.style, **options)
+
+    def words(self, pdf):
+        data = subprocess.check_output(["pdftotext", "-bbox", str(pdf), "-"])
+        return [{word.text: (float(word.get("xMin")), float(word.get("yMin")))
+                 for word in page.findall(".//{*}word")}
+                for page in ElementTree.fromstring(data).findall(".//{*}page")]
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "requires Poppler")
+    def test_layouts_use_real_width_and_keep_row_order(self):
+        for layout in ("auto", "vertical", "horizontal", "two-column"):
+            with self.subTest(layout=layout):
+                self.questions({"prompt": "Pick", "choice_layout": layout, "choices": ["Alpha", "Beta", "Gamma"]})
+                page, = self.words(self.render("layout.pdf")[0])
+                a, b, c = [page[k] for k in ("Alpha", "Beta", "Gamma")]
+                if layout == "vertical":
+                    self.assertLess(a[1], b[1])
+                    self.assertLess(b[1], c[1])
+                else:
+                    self.assertLess(a[0], b[0])
+                    self.assertAlmostEqual(a[1], b[1])
+                    if layout == "two-column":
+                        self.assertGreater(c[1], a[1])
+                        self.assertAlmostEqual(c[0], a[0])
+                    else:
+                        self.assertAlmostEqual(c[1], a[1])
+        self.questions({"prompt": "Pick", "choice_layout": "auto", "choices": [
+            "First " + "long answer " * 24, "Second " + "long answer " * 20]})
+        page, = self.words(self.render("wrapped.pdf")[0])
+        self.assertGreater(page["Second"][1], page["First"][1])
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "requires Poppler")
+    def test_mixed_columns_wide_passage_and_minimum_height(self):
+        self.meta.write_text(json.dumps({
+            "sections": {"part": {"columns": 2, "title": "Section"}},
+            "passages": {"shared": {"span_columns": True, "blocks": [{"type": "text", "text": "SharedReading"}]}},
+            "language": "en",
+        }))
+        self.style.write_text(json.dumps({"alignment": {"prompt": "right"}, "show": {"column_divider": True}}))
+        self.questions({"section": "part", "prompt": "Left", "passage_id": "shared"},
+                       {"section": "part", "prompt": "Right", "column_break_before": True, "passage_id": "shared"},
+                       {"section": "part", "prompt": "Spanning", "span_columns": True, "min_height_mm": 35},
+                       {"section": "part", "prompt": "Resume"},
+                       {"section": "part", "prompt": "Newpage", "page_break_before": True})
+        first, second = self.words(self.render("regions.pdf")[0])
+        self.assertIn("Newpage", second)
+        self.assertLess(first["SharedReading"][1], first["Left"][1])
+        self.assertAlmostEqual(first["Left"][1], first["Right"][1], delta=1)
+        self.assertLess(first["Left"][0] + 150, first["Right"][0])
+        self.assertGreater(first["Spanning"][0], first["Left"][0] + 150)
+        self.assertLess(first["Resume"][0], first["Spanning"][0] - 150)
+        self.assertGreaterEqual(first["Resume"][1] - first["Spanning"][1], 35 * 72 / 25.4 - 1)
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "requires Poppler")
+    def test_matched_forms_nested_answers_and_manifest_replay(self):
+        self.questions({"id": "one", "prompt": "Parent", "subquestions": [
+            {"prompt": "PartOne", "points": 2, "choices": [{"id": "red", "text": "Red"},
+             {"id": "blue", "text": "Blue"}, {"id": "end", "text": "End", "fixed": True}],
+             "answer": ["red", "end"]},
+            {"prompt": "PartTwo", "points": 3, "answer_lines": 2, "answer": "PrivateAnswer"}]},
+            {"id": "two", "prompt": "Other", "answer": "Another", "points": 1})
+        self.assertEqual(check_exam(self.meta, self.bank)["points"], 6)
+        self.assertEqual(len(self.render("forms", forms=3, document="bundle", seed=5)), 12)
+        orders = [json.loads((self.root / "forms" / f / "form.manifest.json").read_text())["questions"]
+                  for f in "ABC"]
+        self.assertEqual(len({json.dumps(order) for order in orders}), 3)
+        a, b = [self.root / "forms" / name for name in "AB"]
+        plan = b / "form.manifest.json"
+        recorded = json.loads(plan.read_text())
+        self.assertEqual([q["id"] for q in recorded["questions"]], ["two", "one"])
+        self.assertEqual(recorded["questions"][1]["subquestions"][0]["choices"], ["blue", "red", "end"])
+
+        def content(path):
+            return subprocess.check_output(["pdftotext", "-layout", str(path), "-"])
+
+        self.assertIn(b"Answer (1), (3)", content(a / "answer-key.pdf"))
+        self.assertIn(b"Answer (2), (3)", content(b / "answer-key.pdf"))
+        self.assertIn(b"PrivateAnswer", content(b / "answer-key.pdf"))
+        for name in ("exam.pdf", "answer-sheet.pdf"):
+            self.assertNotIn(b"PrivateAnswer", content(b / name))
+            self.assertIn(b"(b)", content(b / name))
+        for path in self.render("replay", manifest_path=plan, document="bundle"):
+            self.assertEqual(content(path), content(b / path.name))
+        self.assertEqual(check_exam(self.meta, self.bank, manifest_path=plan)["form"], "B")
+        self.questions({"prompt": "Changed"})
+        with self.assertRaisesRegex(ExamError, "fingerprint"):
+            self.render("mismatch.pdf", manifest_path=plan)
+        self.assertFalse((self.root / "mismatch.pdf").exists())
+
+    def test_exact_scores_under_overlapping_quotas(self):
+        self.questions(*({"prompt": str(i), "unit": unit, "points": score} for i, (unit, score) in enumerate(
+            [("u", 1), ("u", 3), ("v", 2), ("v", 8)])), {"prompt": "unscored"})
+        blueprint = self.root / "draw.blueprint.json"
+        blueprint.write_text(json.dumps({"quotas": [{"count": 1}, {"count": 1, "match": {"unit": "u"}}]}))
+        for seed in range(8):
+            report = check_exam(self.meta, self.bank, blueprint_path=blueprint, total_points=11, seed=seed)
+            self.assertEqual({q["points"] for q in report["questions"]}, {3, 8})
+            self.assertEqual(check_exam(self.meta, self.bank, random_count=2, total_points=5, seed=seed)["points"], 5)
+        with self.assertRaisesRegex(ExamError, "no selection"):
+            self.render("impossible.pdf", blueprint_path=blueprint, total_points=10)
+        self.assertFalse((self.root / "impossible.pdf").exists())
+
+    def test_scoring_and_choice_validation(self):
+        for record, message in [
+            ({"subquestions": [{"prompt": "Part", "points": 2}], "points": 3}, "sum"),
+            ({"choices": [{"id": "2", "text": "X"}, "Y"]}, "duplicate choice"),
+            ({"choices": ["A", "B"], "answer": "missing"}, "answer"),
+            ({"choices": [{"blocks": [{"type": "image", "file": "gone.png"}]}]}, "figures"),
+        ]:
+            with self.subTest(message=message):
+                self.questions({"prompt": "Parent", **record})
+                with self.assertRaisesRegex(ExamError, message):
+                    self.render("invalid.pdf")

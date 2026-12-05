@@ -123,8 +123,7 @@ def format_exam(meta, questions, style, document):
     formatter = Formatter(style["font_size_pt"]["body"])
     for key in ("title", "subject", "organization", "date", "instructions"):
         meta[key] = formatter.text(meta[key], f"metadata.{key}")
-    for q in questions:
-        location = f"bank position {q['position']}"
+    def format_question(q, location):
         if document != "answer-sheet":
             q["prompt"] = formatter.text(q["prompt"], location + ".prompt")
         if document in ("answer-key", "bundle"):
@@ -133,8 +132,11 @@ def format_exam(meta, questions, style, document):
                     q[key] = formatter.text(q[key], location + "." + key)
         if document in ("exam", "bundle"):
             q["passage"] = formatter.text(q["passage"], location + ".passage")
-            q["choices"] = [formatter.text(choice, location + ".choices") for choice in q["choices"]]
-            for block in [*q["blocks"], *q.get("shared_blocks", [])]:
+            blocks = [*q["blocks"], *q.get("shared_blocks", [])]
+            for choice in q["choices"]:
+                choice["text"] = formatter.text(choice["text"], location + ".choices")
+                blocks.extend(choice["blocks"])
+            for block in blocks:
                 if block["type"] == "math":
                     block["svg"] = formatter.formula(block["latex"], inline=False, location=location)["svg"]
                 elif block["type"] == "text":
@@ -142,3 +144,8 @@ def format_exam(meta, questions, style, document):
                 elif block["type"] == "table":
                     block["rows"] = [[formatter.text(cell, location + ".table") for cell in row]
                                      for row in block["rows"]]
+        for i, part in enumerate(q["subquestions"], 1):
+            format_question(part, f"{location}.subquestions[{i}]")
+
+    for q in questions:
+        format_question(q, f"bank position {q['position']}")

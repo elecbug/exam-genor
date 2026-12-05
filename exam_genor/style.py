@@ -3,11 +3,11 @@
 import re
 import sys
 
-from .bank import ExamError, read_json_object
+from .bank import CHOICE_LAYOUTS, ExamError, read_json_object
 
 
 DEFAULT_STYLE = {
-    "layout": {"columns": 2, "candidate_fields_position": "top"},
+    "layout": {"columns": 2, "choice_layout": "vertical", "candidate_fields_position": "top"},
     "figures": {"width_percent": 100},
     "margins_mm": {"top": 17, "right": 17, "bottom": 19, "left": 17},
     "spacing_mm": {"columns": 10, "questions": 6, "choices": 1.2, "answer_lines": 7},
@@ -30,6 +30,9 @@ def _validate_value(group, key, value, location):
     if group == "layout" and key == "candidate_fields_position":
         if value not in ("top", "bottom"):
             raise ExamError(f"{location} must be 'top' or 'bottom'")
+    elif group == "layout" and key == "choice_layout":
+        if value not in CHOICE_LAYOUTS:
+            raise ExamError(f"{location} must be one of {', '.join(CHOICE_LAYOUTS)}")
     elif group == "layout":
         if type(value) is not int or value not in (1, 2):
             raise ExamError(f"{location} must be the integer 1 or 2")

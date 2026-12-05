@@ -1,7 +1,5 @@
 import base64
 import io
-import shutil
-import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -115,7 +113,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.client.delete(path, json={"revision": 2}, headers=self.headers).status_code, 200)
         self.assertEqual(self.client.get("/api/projects/" + project.json["id"]).json["project"]["style"], style)
 
-    def test_untitled_drafts_and_labeled_blank_fallback(self):
+    def test_untitled_drafts_and_preview_only_blank_fallback(self):
         data = {"project": self.sample, "allow_blank": True}
         self.sample["questions"] = []
         for meta in ({}, {"title": None}, {"title": "   "}):
@@ -139,18 +137,11 @@ class WebTests(unittest.TestCase):
         self.assertIn("범위", preview.json["warning"])
         self.assertTrue(base64.b64decode(preview.json["pages"][0]).startswith(b"\x89PNG"))
         fallback = self.post("render/download", data)
-        self.assertEqual(fallback.headers["X-Exam-Blank-Template"], "1")
-        self.assertIn(".blank.pdf", fallback.headers["Content-Disposition"])
-        if shutil.which("pdftotext"):
-            def pdf_text(response):
-                return subprocess.check_output(["pdftotext", "-layout", "-", "-"], input=response.data).decode()
-            self.assertIn("Real question", pdf_text(draft))
-            self.assertIn("Student ID", pdf_text(fallback))
-            self.assertIn("0 questions", pdf_text(fallback))
+        self.assertEqual(fallback.status_code, 422)
+        self.assertNotIn("Content-Disposition", fallback.headers)
+        self.assertIn("범위", fallback.json["error"])
         self.sample["metadata"]["duration_minutes"] = -1
         self.sample["style"] = {"bad": {}}
         self.sample["settings"].update(document="bundle", format="png", dpi=72)
-        recovery = self.post("render/download", data)
-        self.assertIn(".blank.zip", recovery.headers["Content-Disposition"])
-        with zipfile.ZipFile(io.BytesIO(recovery.data)) as archive:
-            self.assertEqual(len(archive.namelist()), 3)
+        self.assertTrue(self.post("render/preview", data).json["warning"])
+        self.assertEqual(self.post("render/download", data).status_code, 422)

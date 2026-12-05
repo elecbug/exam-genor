@@ -1,0 +1,9 @@
+{
+  "title": "Observing the Moon",
+  "language": "en",
+  "candidate_fields": ["Name", "Student ID"],
+  "sections": {
+    "observations": {"title": "Observations", "columns": 2},
+    "analysis": {"title": "Analysis", "columns": 1}
+  }
+}

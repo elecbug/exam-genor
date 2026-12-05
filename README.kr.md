@@ -1,0 +1,32 @@
+# exam-genor
+
+[English](README.md)
+
+메타데이터 JSON과 문제은행 JSONL로 인쇄용 A4 시험지를 만듭니다. 웹 편집기, 명령줄 또는 Python에서 시험지·정답지·답안지를 PDF나 페이지별 PNG로 생성할 수 있습니다.
+
+## 빠른 시작
+
+저장소 루트에서 웹 편집기를 시작합니다.
+
+```sh
+docker compose up --build -d
+```
+
+[편집기 열기](http://localhost:8800)
+
+명령줄에서는 Python 3.10 이상을 사용합니다.
+
+```sh
+python -m pip install .
+exam-genor examples/science.meta.json examples/science.questions.jsonl -o build/science.pdf
+```
+
+## 문서
+
+- [배포와 데이터 저장](docs/deployment.kr.md)
+- [웹 편집기](docs/web-editor.kr.md)
+- [명령줄로 시험지 생성](docs/cli.kr.md)
+- [메타데이터와 문제은행](docs/input-formats.kr.md)
+- [문항 콘텐츠](docs/question-content.kr.md)
+- [스타일과 페이지 조판](docs/stylesheets.kr.md)
+- [Python API](docs/python-api.kr.md)

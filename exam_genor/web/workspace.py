@@ -37,11 +37,22 @@ def render_message(stderr):
         return "무작위 출제 수가 문제은행의 문항 수보다 큽니다."
     if detail.startswith("expected ") and "points" in detail:
         return "출제 설정의 문항 수와 예상 총점을 확인하세요."
+    if detail.startswith("manifest "):
+        return "순서 파일과 원본 문제은행이 일치하는지 확인하세요."
+    if detail.startswith("no selection satisfies"):
+        return "문항 수와 목표 총점을 함께 만족하는 조합이 없습니다."
     if detail.startswith(("quota ", "quotas ")):
         return "출제 조건에 맞는 문항이 있는지 조건과 개수를 확인하세요."
     question = re.match(r"exam\.questions\.jsonl:(\d+): (.*)", detail)
     if question:
         field = question[2].split(" ", 1)[0].rstrip(":")
+        part = re.match(r"subquestions\[(\d+)\]: (.*)", question[2])
+        if part:
+            return f"{question[1]}번 문항 · {int(part[1]) + 1}번째 소문항의 {part[2].split(' ', 1)[0]} 값을 확인하세요."
+        if field.startswith("choices["):
+            return f"{question[1]}번 문항 · 선택지의 내용과 ID를 확인하세요."
+        if question[2].startswith("points must equal"):
+            return f"{question[1]}번 문항 · 문항 배점과 소문항 배점의 합이 일치해야 합니다."
         messages = {"prompt": "문제 내용을 입력하세요.", "choices": "선택지에 내용을 입력하세요.",
                     "answer": "정답이 문항 형식과 선택지 번호에 맞는지 확인하세요."}
         block = re.match(r"blocks\[(\d+)\]", field)
@@ -117,7 +128,7 @@ def run_project(payload, action):
     try:
         return _render(data, action, deadline)
     except (RenderInputError, BadRequest) as error:
-        if action == "check" or payload.get("allow_blank") is not True:
+        if action != "preview" or payload.get("allow_blank") is not True:
             raise
         reason = error.description
 
@@ -148,7 +159,7 @@ def _render(data, action, deadline, warning=None):
     mode = settings.get("mode", "all")
     document = settings.get("document", "exam")
     fmt = settings.get("format", "pdf")
-    if mode not in ("all", "range", "random", "blueprint") or document not in (
+    if mode not in ("all", "range", "random", "blueprint", "manifest") or document not in (
         "exam", "answer-key", "answer-sheet", "bundle"
     ) or fmt not in ("pdf", "png"):
         abort(400, "출제 또는 출력 형식을 확인하세요.")
@@ -177,10 +188,21 @@ def _render(data, action, deadline, warning=None):
             cmd.extend(["--blueprint", "exam.blueprint.json"])
         if mode == "random":
             cmd.extend(["--random", str(numeric(settings, "count", 1, 500, True))])
-        if mode in ("random", "blueprint"):
+        if mode == "manifest":
+            if not isinstance(settings.get("manifest"), dict):
+                abort(400, "재출력할 유형의 순서 파일을 선택하세요.")
+            (root / "form.manifest.json").write_text(json.dumps(settings["manifest"]), encoding="utf-8")
+            cmd.extend(["--manifest", "form.manifest.json"])
+        forms = numeric(settings, "forms", 1, 26) if mode != "manifest" else None
+        if forms and action != "check":
+            cmd.extend(["--forms", str(1 if action == "preview" else forms)])
+            for key, option in (("shuffle_choices", "--keep-choice-order"), ("shuffle_questions", "--keep-question-order")):
+                if settings.get(key, True) is False:
+                    cmd.append(option)
+        if mode in ("random", "blueprint") or (forms and action != "check"):
             seed = numeric(settings, "seed", -(2**53 - 1), 2**53 - 1)
             cmd.extend(["--seed", str(seed if seed is not None else 17)])
-        total = numeric(settings, "total_points", 0, 2**31 - 1)
+        total = numeric(settings, "total_points", 0, 2**31 - 1) if mode != "manifest" else None
         if total is not None:
             cmd.extend(["--total-points", str(total)])
         if action == "check":
@@ -206,8 +228,8 @@ def _render(data, action, deadline, warning=None):
         if sum(p.stat().st_size for p in files) > 64 * 1024**2:
             abort(422, "출력 용량을 초과했습니다. 해상도를 줄여 주세요.")
         if action == "preview":
-            return jsonify(pages=[base64.b64encode(p.read_bytes()).decode("ascii") for p in files], warning=warning)
-        name = document + (".blank" if warning else "")
+            return jsonify(pages=[base64.b64encode(p.read_bytes()).decode("ascii") for p in files if p.suffix == ".png"], warning=warning)
+        name = document
         if result.is_file():
             response = send_file(io.BytesIO(result.read_bytes()), mimetype="application/pdf",
                                  as_attachment=True, download_name=f"{name}.pdf")
@@ -218,6 +240,4 @@ def _render(data, action, deadline, warning=None):
                     archive.write(path, path.relative_to(result))
             buffer.seek(0)
             response = send_file(buffer, mimetype="application/zip", as_attachment=True, download_name=f"{name}.zip")
-        if warning:
-            response.headers["X-Exam-Blank-Template"] = "1"
         return response

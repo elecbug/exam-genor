@@ -1,0 +1,72 @@
+# Command-line generation
+
+[Home](../README.md) · [한국어](cli.kr.md)
+
+Use Python 3.10 or later. From the repository root, run the following commands in a virtual environment.
+
+```sh
+python -m pip install .
+exam-genor examples/science.meta.json examples/science.questions.jsonl -o build/science.pdf
+```
+
+Open `build/science.pdf` to print the full paper. You can also run the CLI as `python -m exam_genor`. The Python package includes the typesetting engine. For Korean text, install a system font with Hangul coverage, such as Noto Sans CJK KR and Noto Serif CJK KR.
+
+## Generate a matched exam, key and answer sheet
+
+```sh
+exam-genor examples/assessment.meta.json examples/assessment.questions.jsonl --figures examples/figures \
+  --blueprint examples/assessment.blueprint.json --seed 17 --document bundle -o build/assessment
+```
+
+A bundle draws once and writes `exam.pdf`, `answer-key.pdf` and `answer-sheet.pdf` into a new or empty directory. With `--format png`, each document gets its own page directory. All three finish rendering before the bundle appears. Use `--document exam` (default), `answer-key` or `answer-sheet` for individual outputs. A seed lets separate invocations reproduce the same draw.
+
+The teacher key includes final numbers, optional bank IDs, scores, answers, explanations and scoring rubrics. Missing answers are labeled on the key. Student copies omit the answers and grading notes. The answer sheet prints a marking position for every choice or writing space for a written response. The key and answer sheet use a single column and fit independently of the exam’s page breaks.
+
+## Choose questions
+
+```sh
+# Include positions 2 through 5 and position 8.
+exam-genor examples/science.meta.json examples/science.questions.jsonl --range 2-5,8 -o build/review.pdf
+
+# Draw four questions and reproduce their order with the same seed.
+exam-genor examples/science.meta.json examples/science.questions.jsonl --random 4 --seed 17 -o build/quiz.pdf
+
+# Export the whole paper as 200 DPI images.
+exam-genor examples/science.meta.json examples/science.questions.jsonl --all --format png --dpi 200 -o build/pages
+```
+
+Omit the selection flag or pass `--all` to use the whole bank. Ranges use one-based positions in the bank, ignore blank lines, include both endpoints and preserve bank order. Overlapping ranges include each position once. Random selection samples without replacement and prints in draw order. The same bank, seed and Python version reproduce the selection. The printed paper numbers the selected questions starting at 1.
+
+PDF is the default format. Its output path is a file and generating it again replaces that file. For PNG, supply a new or empty directory. Pages are named `page-001.png`, `page-002.png` and so on. The default resolution is 180 DPI.
+
+### Draw by quota and check the score
+
+Use a UTF-8 blueprint JSON file to draw specified numbers of questions without replacement. All fields in a rule’s `match` must match exactly. Supported filters are `unit`, `difficulty`, `type` and integer `points`. An empty match accepts any question. Overlapping rules allocate distinct questions and report an error if the combination cannot be filled.
+
+```json
+{
+  "quotas": [
+    {"count": 8, "match": {"type": "choice", "points": 10}},
+    {"count": 2, "match": {"type": "written", "points": 10}}
+  ],
+  "total_points": 100
+}
+```
+
+```sh
+exam-genor examples/assessment.meta.json examples/assessment.questions.jsonl --figures examples/figures \
+  --blueprint examples/assessment.blueprint.json --seed 17 --check
+```
+
+`--check` prints JSON with each quota’s candidate and selected counts, the points assigned, unscored questions, missing answers, the seed and the final mapping from printed numbers to bank positions and IDs. It does not write output files. Use the reported seed to replay an unseeded random preview. Set `--total-points N` with any selection mode or set `total_points` in the blueprint. With random counts or quotas, the generator searches for a selection satisfying the requested counts and total. Whole-bank and range selection check the specified questions. A scored draw excludes unscored questions. An impossible combination fails before publication.
+
+## Generate and reprint forms
+
+Run these commands from the repository root. A keeps the selected order. Later forms change question groups within each section and movable choices within each question or subquestion. Members of a shared passage retain their bank order. Add `--keep-choice-order` or `--keep-question-order` to preserve either order. A single possible order can appear in multiple forms.
+
+```sh
+exam-genor examples/forms.meta.json examples/forms.questions.jsonl --figures examples/figures --forms 3 --seed 17 --document bundle -o build/forms
+exam-genor examples/forms.meta.json examples/forms.questions.jsonl --figures examples/figures --manifest build/forms/B/form.manifest.json --document bundle -o build/reprint-B
+```
+
+`--forms N` accepts 1–26. Each lettered directory contains the requested documents and `form.manifest.json` with final bank positions, question IDs and choice IDs (including subquestions). Replay reads those orders directly and checks the original question bank fingerprint. Keep the same metadata, stylesheet, figures and fonts for matching print layout. Use `--manifest` without other selection or seed flags.
