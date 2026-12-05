@@ -113,21 +113,14 @@
 }
 
 #let question(number, q) = {
-  let label = str(number)
-  let points = if q.points == none { [] } else {
-    text(size: 8pt, fill: muted, if ko { str(q.points) + "점" } else {
-      str(q.points) + if q.points == 1 { " pt" } else { " pts" }
-    })
+  let label = if number < 10 { "0" + str(number) } else { str(number) }
+  let points = if show-field.points and q.points != none {
+    let unit = if ko { "점" } else if q.points == 1 { " pt" } else { " pts" }
+    [~#box(text(size: 0.9em, fill: muted, "(" + str(q.points) + unit + ")"))]
   }
-  grid(columns: if show-field.points { (auto, 1fr, auto) } else { (auto, 1fr) },
-    gutter: 2mm, align: horizon,
-    text(size: 13pt, weight: "bold", fill: accent,
-      if number < 10 { "0" + label } else { label }),
-    line(length: 100%, stroke: 0.45pt + rule),
-    ..(if show-field.points { (points,) } else { () }),
-  )
-  v(1.5mm)
-  aligned(style.alignment.prompt, text(weight: "bold", q.prompt))
+  aligned(style.alignment.prompt, [
+    #text(size: 1.1em, weight: "bold", fill: accent, label)~#text(weight: "bold", q.prompt)#points
+  ])
   if q.passage != "" {
     v(1.8mm)
     block(width: 100%, inset: (left: 2.5mm), stroke: (left: 1pt + rule),

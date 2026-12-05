@@ -70,7 +70,7 @@ Use JSON booleans in `show` to control visibility across the exam.
 | `question_count` | Number of selected questions in the header |
 | `candidate_fields` | All candidate information fields declared in the metadata, in their original order |
 | `page_numbers` | Current and total pages in the footer |
-| `points` | Point value beside each question that specifies one |
+| `points` | Point value in parentheses at the end of each prompt that specifies one |
 | `answer_lines` | Ruled writing space below each question. Set this to `false` for a separate answer sheet. Setting it to `true` uses each question’s line count. |
 | `column_divider` | Set to `true` to draw a vertical line down the middle of the two-column gutter. It starts below the header and ends above the footer on each page. Single-column papers always use the full text width. |
 
@@ -112,7 +112,7 @@ Write one JSON object per line in a UTF-8 file. Use `\n` inside a JSON string fo
 | `passage` | String | Reading or observation below the prompt |
 | `choices` | Array of nonempty strings | Numbered options in the supplied order |
 | `answer_lines` | Nonnegative integer | Number of ruled lines for handwriting, default 0 |
-| `points` | Nonnegative integer | Score beside the question number, omitted when absent |
+| `points` | Nonnegative integer | Score after the prompt, as in `04 Which object orbits Earth? (2 pts)`. Omitted when absent. |
 
 The default paper flows down the left column and then down the right. Short two-column papers balance the columns by the height of the printed questions. Single-column papers flow from top to bottom. Longer papers continue onto additional pages.
 

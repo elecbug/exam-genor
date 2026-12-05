@@ -65,6 +65,19 @@ class ExamTests(unittest.TestCase):
         self.assertTrue(pdf.read_bytes().startswith(b"%PDF"))
 
     @unittest.skipUnless(shutil.which("pdftotext"), "PDF content check requires pdftotext")
+    def test_number_and_points_follow_prompt_line_breaks(self):
+        self.meta.write_text('{"title":"과학"}', encoding="utf-8")
+        prompt = "다음 중 " + "관찰한 내용을 바탕으로 " * 6 + "고르시오."
+        self.bank.write_text(json.dumps({"prompt": prompt, "points": 2}), encoding="utf-8")
+        pdf, = generate_exam(self.meta, self.bank, self.root / "wrapped.pdf")
+        lines = subprocess.check_output(["pdftotext", "-layout", str(pdf), "-"]).decode().splitlines()
+        first = next(i for i, line in enumerate(lines) if line.lstrip().startswith("01"))
+        last = next(i for i, line in enumerate(lines) if "(2점)" in line)
+        self.assertRegex(lines[first], r"01\s+다음 중")
+        self.assertGreater(last, first)
+        self.assertRegex(lines[last].strip(), r"오\.\s+\(2점\)$")
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF content check requires pdftotext")
     def test_long_passage_reaches_last_page_in_both_formats(self):
         passage = "\n".join(f"Observation {i:03d}" for i in range(220))
         self.bank.write_text(json.dumps({"prompt": "Read #pagebreak().", "passage": passage}),

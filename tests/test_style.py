@@ -40,19 +40,21 @@ class StyleTests(unittest.TestCase):
             "margins_mm": {"left": 25, "right": 21, "top": 25},
             "spacing_mm": {"columns": 12, "questions": 15},
             "alignment": {"title": "center", "prompt": "right"},
+            "show": {"points": False},
         })}
 
         def coord(word, key):
             return float(modified[word].get(key))
 
         pt = 72 / 25.4
-        self.assertAlmostEqual(coord("01", "xMin"), 25 * pt, delta=0.5)
+        self.assertAlmostEqual(coord("Hanbit", "xMin"), 25 * pt, delta=0.5)
         self.assertAlmostEqual(coord("Orbit", "yMin") - float(original["Orbit"].get("yMin")),
                                8 * pt, delta=0.5)
         title_center = (coord("Orbit", "xMin") + coord("Orbit", "xMax")) / 2
         self.assertAlmostEqual(title_center, (25 + 210 - 21) / 2 * pt, delta=1)
         self.assertAlmostEqual(coord("Maple", "xMax"), (210 - 21) * pt, delta=0.5)
-        self.assertAlmostEqual(coord("03", "xMin") - coord("Cedar", "xMax"), 12 * pt, delta=0.5)
+        body_center = (25 + 210 - 21) / 2 * pt
+        self.assertAlmostEqual(body_center - coord("Cedar", "xMax"), 6 * pt, delta=0.5)
         old_gap = float(original["Birch"].get("yMin")) - float(original["Cedar"].get("yMin"))
         self.assertAlmostEqual(coord("Birch", "yMin") - coord("Cedar", "yMin") - old_gap,
                                9 * pt, delta=0.5)
@@ -62,7 +64,7 @@ class StyleTests(unittest.TestCase):
         markers = {
             "title": "Orbit", "subject": "Physics", "organization": "Hanbit",
             "date": "June", "duration_minutes": "min", "instructions": "Explain.",
-            "question_count": "questions", "candidate_fields": "Name", "page_numbers": "/", "points": "pts",
+            "question_count": "questions", "candidate_fields": "Name", "page_numbers": "/", "points": "pts)",
         }
         default = [w.text for w in self.pdf_words({})]
         self.assertEqual(default.count("Physics"), 2)
@@ -113,11 +115,13 @@ class StyleTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("pdftotext"), "PDF coordinates require pdftotext")
     def test_single_column_uses_full_width_and_ignores_divider(self):
         style = {"layout": {"columns": 1}, "alignment": {"prompt": "right"}}
-        words = {w.text: w for w in self.pdf_words(style)}
-        prompts = [words[q] for q in ("Cedar", "Birch", "Maple", "Oak")]
-        for word in prompts:
+        words = self.pdf_words(style)
+        scores = [w for w in words if w.text == "pts)"]
+        self.assertEqual(len(scores), 4)
+        for word in scores:
             self.assertAlmostEqual(float(word.get("xMax")), (210 - 17) * 72 / 25.4, delta=0.5)
-        rows = [float(w.get("yMin")) for w in prompts]
+        by_text = {w.text: w for w in words}
+        rows = [float(by_text[q].get("yMin")) for q in ("Cedar", "Birch", "Maple", "Oak")]
         self.assertEqual(rows, sorted(set(rows)))
         images = []
         for flag in (False, True):
