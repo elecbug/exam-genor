@@ -1,0 +1,67 @@
+import json
+import os
+from pathlib import Path
+
+from flask import Flask, abort, jsonify, request
+from werkzeug.exceptions import HTTPException
+from werkzeug.security import generate_password_hash
+
+from exam_genor.style import DEFAULT_STYLE
+from . import store
+from .workspace import run_project
+
+
+def create_app(config=None):
+    app = Flask(__name__, static_url_path="/assets")
+    data_dir = Path(os.environ.get("EXAM_DATA_DIR", Path.home() / ".local/share/exam-genor"))
+    app.config.from_mapping(DATABASE=str(data_dir / "workspace.sqlite3"), MAX_CONTENT_LENGTH=24 * 1024**2,
+                            COOKIE_SECURE=os.environ.get("EXAM_COOKIE_SECURE") == "1",
+                            DUMMY_HASH=generate_password_hash(os.urandom(24).hex()))
+    app.config.update(config or {})
+    app.teardown_appcontext(store.close_db)
+    store.init_db(app)
+    app.register_blueprint(store.api)
+
+    @app.before_request
+    def check_write_request():
+        if request.method in ("POST", "PUT", "DELETE"):
+            if request.headers.get("X-Exam-Editor") != "1" or not request.is_json:
+                abort(403, "편집기에서 보낸 요청만 허용합니다.")
+            if not isinstance(request.get_json(), dict):
+                abort(400, "JSON 객체가 필요합니다.")
+
+    @app.after_request
+    def headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
+            "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        if request.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        return jsonify(error=error.description), error.code
+
+    @app.get("/")
+    def index():
+        return app.send_static_file("index.html")
+
+    @app.get("/health")
+    def health():
+        return jsonify(status="ok")
+
+    @app.get("/api/start")
+    def start():
+        sample = json.loads(Path(__file__).with_name("starter.project.json").read_text(encoding="utf-8"))
+        return jsonify(sample=sample, defaults=DEFAULT_STYLE)
+
+    @app.post("/api/render/<action>")
+    def render(action):
+        if action not in ("preview", "check", "download"):
+            abort(404)
+        return run_project(request.get_json(), action)
+
+    return app

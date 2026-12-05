@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "metadata": {
+    "title": "지구와 달 탐구",
+    "organization": "한빛중학교 · 과학과",
+    "subject": "중학교 과학",
+    "candidate_fields": [
+      "이름",
+      "학번"
+    ],
+    "date": "2026. 06. 18.",
+    "duration_minutes": 45,
+    "language": "ko",
+    "instructions": "객관식은 알맞은 답 하나를 고르고, 서술형은 관찰한 사실을 근거로 설명하세요."
+  },
+  "questions": [
+    {
+      "prompt": "같은 장소에서 하루 동안 태양의 위치가 변해 보이는 주된 까닭은 무엇인가?",
+      "choices": [
+        "지구가 자전하기 때문이다.",
+        "달이 지구를 공전하기 때문이다.",
+        "태양이 지구를 공전하기 때문이다.",
+        "지구의 자전축이 매일 기울어지기 때문이다."
+      ],
+      "points": 2
+    },
+    {
+      "prompt": "다음 관찰에서 그림자가 가장 짧은 시각을 쓰고, 태양의 높이와 관련지어 그 이유를 설명하시오.",
+      "passage": "수직 막대의 그림자 길이\n09시   82 cm     /     12시   34 cm     /     15시   71 cm",
+      "answer_lines": 2,
+      "points": 4
+    },
+    {
+      "prompt": "달 표면에서 소리가 공기를 통해 전달되기 어려운 까닭을 한 문장으로 쓰시오.",
+      "answer_lines": 2,
+      "points": 3
+    },
+    {
+      "prompt": "다음 중 달의 위상을 관찰하는 방법으로 가장 적절한 것은?",
+      "choices": [
+        "매일 비슷한 시각에 여러 날 관찰한다.",
+        "하루 동안 1분 간격으로 관찰한다.",
+        "달 대신 태양의 밝기만 기록한다."
+      ],
+      "points": 2,
+      "figures": [
+        {
+          "file": "moon-phases.svg",
+          "width_percent": 74
+        }
+      ]
+    },
+    {
+      "prompt": "북반구에서 계절에 따라 한낮의 태양 고도가 달라지는 이유를 자전축과 공전이라는 말을 사용해 설명하시오.",
+      "answer_lines": 3,
+      "points": 4
+    },
+    {
+      "prompt": "달에서 본 지구에도 위상 변화가 나타날지 예상하고, 빛이 오는 방향을 근거로 답하시오.",
+      "answer_lines": 2,
+      "points": 3
+    },
+    {
+      "prompt": "지구의 낮과 밤을 모형으로 나타낼 때, 스탠드와 지구본의 역할을 각각 쓰시오.",
+      "answer_lines": 2,
+      "points": 3
+    },
+    {
+      "prompt": "두 관측소의 기록을 비교해 추론할 수 있는 내용은 무엇인가?",
+      "passage": "같은 날 같은 시각, 같은 길이의 막대를 세웠다. A 관측소에서 측정한 그림자는 B 관측소보다 짧았다.",
+      "choices": [
+        "A에서 본 태양의 고도가 더 높다.",
+        "B에서 본 태양의 고도가 더 높다.",
+        "두 곳에서 본 태양의 고도가 같다."
+      ],
+      "points": 3
+    }
+  ],
+  "style": {
+    "show": {
+      "column_divider": true
+    }
+  },
+  "blueprint": {
+    "quotas": [
+      {
+        "count": 2,
+        "match": {
+          "type": "choice"
+        }
+      }
+    ]
+  },
+  "settings": {
+    "mode": "all",
+    "document": "exam",
+    "format": "pdf",
+    "dpi": 180
+  },
+  "figures": {
+    "moon-phases.svg": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNjAgMTEyIiB3aWR0aD0iMzYwIiBoZWlnaHQ9IjExMiI+CiAgPHJlY3Qgd2lkdGg9IjM2MCIgaGVpZ2h0PSIxMTIiIHJ4PSI4IiBmaWxsPSIjZjFmNWY0Ii8+CiAgPGcgc3Ryb2tlPSIjMzM0YjUwIiBzdHJva2Utd2lkdGg9IjIiPgogICAgPGNpcmNsZSBjeD0iNjgiIGN5PSI0NCIgcj0iMjkiIGZpbGw9IiMzMzRiNTAiLz4KICAgIDxjaXJjbGUgY3g9IjE4MCIgY3k9IjQ0IiByPSIyOSIgZmlsbD0iIzMzNGI1MCIvPgogICAgPHBhdGggZD0iTTE4MCAxNWEyOSAyOSAwIDAgMSAwIDU4WiIgZmlsbD0iI2ZmZiIvPgogICAgPGNpcmNsZSBjeD0iMjkyIiBjeT0iNDQiIHI9IjI5IiBmaWxsPSIjZmZmIi8+CiAgPC9nPgogIDxnIGZpbGw9IiMxOTJjMzIiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjE2IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4KICAgIDx0ZXh0IHg9IjY4IiB5PSI5NiI+QTwvdGV4dD4KICAgIDx0ZXh0IHg9IjE4MCIgeT0iOTYiPkI8L3RleHQ+CiAgICA8dGV4dCB4PSIyOTIiIHk9Ijk2Ij5DPC90ZXh0PgogIDwvZz4KPC9zdmc+Cg=="
+  }
+}

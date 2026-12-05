@@ -1,0 +1,31 @@
+services:
+  web:
+    build: .
+    ports:
+      - "8800:8000"
+    networks:
+      - exam-net
+    volumes:
+      - workspace:/data
+    environment:
+      EXAM_COOKIE_SECURE: "${EXAM_COOKIE_SECURE:-0}"
+    init: true
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1500m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  workspace:
+networks:
+  exam-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.230.12.0/24

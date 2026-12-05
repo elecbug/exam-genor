@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#173f35" />
+    <title>Exam Genor · 시험지 편집기</title>
+    <link rel="icon" href="/assets/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/app.css" />
+    <script type="module" src="/assets/app.js"></script>
+  </head>
+  <body>
+    <aside class="rail">
+      <div class="brand">
+        <img src="/assets/mark.svg" alt="" /><span>Exam Genor</span>
+      </div>
+      <button class="new-project" id="new">
+        <i data-icon="plus"></i>새 시험지
+      </button>
+      <nav id="nav" aria-label="편집 영역"></nav>
+      <div class="rail-bottom">
+        <button id="projects"><i data-icon="folder"></i>내 프로젝트</button>
+        <button id="account">
+          <i data-icon="user"></i><span>로그인</span>
+        </button>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div class="project-heading">
+          <i data-icon="book"></i
+          ><button id="project-title">시험지 편집기</button
+          ><span id="save-state"></span>
+        </div>
+        <div class="actions">
+          <button id="import">
+            <i data-icon="upload"></i><span>불러오기</span>
+          </button>
+          <button id="export">
+            <i data-icon="download"></i><span>내보내기</span>
+          </button>
+          <button id="save" class="outline">
+            <i data-icon="save"></i><span>저장</span>
+          </button>
+          <button id="generate" class="primary">
+            <i data-icon="print"></i>시험지 생성
+          </button>
+        </div>
+      </header>
+      <main>
+        <section class="editing">
+          <div class="pane-heading">
+            <h1 id="tab-title">시험 정보</h1>
+            <div class="segments" aria-label="편집 모드">
+              <button id="form-mode" aria-pressed="true">
+                <i data-icon="sliders"></i>폼 편집</button
+              ><button id="raw-mode" aria-pressed="false">
+                <i data-icon="code"></i>JSON
+              </button>
+            </div>
+          </div>
+          <div id="editor"></div>
+        </section>
+        <section class="preview-pane" aria-label="시험지 미리보기">
+          <div class="pane-heading">
+            <h2><i data-icon="eye"></i>미리보기</h2>
+            <button
+              class="icon-button"
+              id="refresh"
+              title="미리보기 새로고침"
+              aria-label="미리보기 새로고침"
+            >
+              <i data-icon="refresh"></i>
+            </button>
+          </div>
+          <div class="preview-card">
+            <div class="preview-tools">
+              <span id="preview-kind">시험지</span><span>A4</span>
+            </div>
+            <div class="paper-area" id="paper-area">
+              <img id="paper" alt="생성된 시험지 미리보기" hidden />
+              <p id="preview-note" role="status">미리보기 준비 중…</p>
+            </div>
+            <div class="pager">
+              <button id="prev" class="icon-button" aria-label="이전 페이지">
+                <i data-icon="left"></i></button
+              ><span id="page-num">—</span
+              ><button id="next" class="icon-button" aria-label="다음 페이지">
+                <i data-icon="right"></i>
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <dialog id="modal" aria-labelledby="modal-title">
+      <div class="modal-heading">
+        <h2 id="modal-title"></h2>
+        <button id="close-modal" class="icon-button" aria-label="닫기">
+          <i data-icon="close"></i>
+        </button>
+      </div>
+      <div id="modal-body"></div>
+      <p id="modal-error" class="error" role="alert" hidden></p>
+    </dialog>
+    <div id="notice" role="status" hidden></div>
+  </body>
+</html>
