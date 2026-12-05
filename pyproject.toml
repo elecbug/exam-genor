@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "exam-genor"
+version = "0.1.0"
+description = "Generate two-column exam papers from JSON and JSONL."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["typst>=0.15,<0.16"]
+
+[project.scripts]
+exam-genor = "exam_genor.__main__:main"
+
+[tool.setuptools]
+packages = ["exam_genor"]
+
+[tool.setuptools.package-data]
+exam_genor = ["paper.typ"]
