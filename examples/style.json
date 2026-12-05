@@ -1,5 +1,5 @@
 {
-  "layout": {"columns": 2},
+  "layout": {"columns": 2, "candidate_fields_position": "bottom"},
   "margins_mm": {"top": 18, "right": 16, "bottom": 20, "left": 22},
   "spacing_mm": {"columns": 9, "questions": 8, "choices": 1.5, "answer_lines": 8},
   "alignment": {"title": "center", "passage": "justify"},

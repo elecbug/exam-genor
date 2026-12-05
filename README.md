@@ -51,7 +51,8 @@ exam-genor examples/metadata.json examples/questions.jsonl --style examples/styl
 
 | Group | Settings and defaults | Effect |
 | --- | --- | --- |
-| `layout` | `columns` 2 | Set to `1` for full-width questions or `2` for two columns. |
+| `layout` | `columns` 2, `candidate_fields_position` `"top"` | Choose one or two columns. Place candidate fields at the top of the first page or above its footer with `"bottom"`. |
+| `figures` | `width_percent` 100 | Default image width as a percentage of the question column. Each image can override it. |
 | `margins_mm` | `top` 17, `right` 17, `bottom` 19, `left` 17 | A4 page margins in millimeters. The bottom margin includes the footer. |
 | `spacing_mm` | `columns` 10, `questions` 6, `choices` 1.2, `answer_lines` 7 | Gutter between columns, gap between questions, gap between choices and height of each ruled answer row, in millimeters. |
 | `alignment` | `title`, `prompt`, `passage`, `choices` all default to `"left"` | Each accepts `"left"`, `"center"` or `"right"`. Prompt, passage and choice text also accept `"justify"`. |
@@ -93,7 +94,7 @@ Save the metadata as a single UTF-8 JSON object. Only `title` is required. The f
 }
 ```
 
-`candidate_fields` is an optional array of nonempty labels. Each label gets a writing line in the first-page header. Fields are placed left to right, two per row. Omitting the array or using `[]` produces no candidate fields. To reuse the metadata for an anonymous exam, set `"show": {"candidate_fields": false}` in its stylesheet.
+`candidate_fields` is an optional array of nonempty labels. Each label gets a writing line on the first page. Fields are placed left to right, two per row. Omitting the array or using `[]` produces no candidate fields. Use `"layout": {"candidate_fields_position": "bottom"}` in the stylesheet to place them below the question area. For an anonymous exam, use `"show": {"candidate_fields": false}` to hide the fields at either position.
 
 `duration_minutes` is a positive integer. The remaining fields are strings. `language` accepts `ko` (default) or `en`. Use the desired display format for `date`.
 
@@ -110,11 +111,26 @@ Write one JSON object per line in a UTF-8 file. Use `\n` inside a JSON string fo
 | --- | --- | --- |
 | `prompt` | Nonempty string, required | Question text |
 | `passage` | String | Reading or observation below the prompt |
+| `figures` | Array of filenames or image objects | Centered images below the prompt and passage, before the choices |
 | `choices` | Array of nonempty strings | Numbered options in the supplied order |
 | `answer_lines` | Nonnegative integer | Number of ruled lines for handwriting, default 0 |
 | `points` | Nonnegative integer | Score after the prompt, as in `04 Which object orbits Earth? (2 pts)`. Omitted when absent. |
 
 The default paper flows down the left column and then down the right. Short two-column papers balance the columns by the height of the printed questions. Single-column papers flow from top to bottom. Longer papers continue onto additional pages.
+
+### Insert images
+
+Pass the image directory with `--figures`. List filenames from that directory in each question’s `figures` array, in print order. Only the selected questions need their image files present. Photos such as JPEG and PNG and diagrams such as SVG work with both PDF and PNG output.
+
+```sh
+exam-genor examples/metadata.json examples/illustrated.jsonl --figures examples/figures --style examples/style.json -o build/illustrated.pdf
+```
+
+```jsonl
+{"prompt":"Compare the photographs.","figures":["overview.jpg",{"file":"detail.png","width_percent":75},{"file":"scale.png","width_mm":30}],"answer_lines":3}
+```
+
+A filename alone uses the stylesheet’s `figures.width_percent`. For a per-image width, supply either `width_percent` (greater than 0, up to 100) or `width_mm` (a positive print width in millimeters). Images keep their aspect ratio and fit within the column width and the printable page height. For the Python API, pass the directory as `figures_dir="examples/figures"`.
 
 ## Call from Python
 

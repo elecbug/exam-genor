@@ -23,6 +23,14 @@
 #let column-width = (body-width - (column-count - 1) * gutter) / column-count
 #let body-height = 297mm - margins.top - margins.bottom
 #let gap = style.spacing_mm.questions * 1mm
+#let fields = if show-field.candidate_fields { meta.candidate_fields } else { () }
+#let bottom-fields = fields.len() > 0 and style.layout.candidate_fields_position == "bottom"
+#let field-clearance = 4mm
+#let field-grid = grid(columns: (1fr, 1fr), column-gutter: 6mm, row-gutter: 2.5mm,
+  ..fields.map(label => grid(columns: (auto, 1fr), gutter: 2mm, align: bottom,
+    text(size: 9pt, label), line(length: 100%, stroke: 0.6pt + muted),
+  )),
+)
 
 #let aligned(mode, content) = {
   if mode == "justify" {
@@ -44,8 +52,14 @@
     let page = here().page()
     if page >= start.page {
       let y = if page == start.page { start.y } else { margins.top }
-      place(top + left, dx: margins.left + body-width / 2, dy: y,
-        line(end: (0pt, 297mm - margins.bottom - y), stroke: 0.5pt + rule))
+      let end-y = 297mm - margins.bottom
+      if bottom-fields and page == 1 {
+        end-y = locate(<candidate-panel>).position().y - field-clearance
+      }
+      if end-y > y {
+        place(top + left, dx: margins.left + body-width / 2, dy: y,
+          line(end: (0pt, end-y - y), stroke: 0.5pt + rule))
+      }
     }
   } },
   footer: if subject != "" or show-field.page_numbers { context [
@@ -74,9 +88,9 @@
   if show-field.duration_minutes and meta.duration_minutes != none {
     details.push(str(meta.duration_minutes) + if ko { "분" } else { " min" })
   }
-  let fields = if show-field.candidate_fields { meta.candidate_fields } else { () }
+  let top-fields = fields.len() > 0 and not bottom-fields
   let has-banner = org != "" or date != ""
-  let has-details = details.len() > 0 or fields.len() > 0
+  let has-details = details.len() > 0 or top-fields
   if has-banner {
     grid(columns: (1fr, auto), gutter: 4mm,
       text(size: 9pt, fill: accent, weight: "bold", org),
@@ -95,13 +109,9 @@
     if details.len() > 0 {
       text(size: 9pt, fill: muted, details.join("   ·   "))
     }
-    if fields.len() > 0 {
+    if top-fields {
       v(2.5mm)
-      grid(columns: (1fr, 1fr), column-gutter: 6mm, row-gutter: 2.5mm,
-        ..fields.map(label => grid(columns: (auto, 1fr), gutter: 2mm, align: bottom,
-          text(size: 9pt, label), line(length: 100%, stroke: 0.6pt + muted),
-        )),
-      )
+      field-grid
     }
     if instructions != "" {
       v(3mm)
@@ -110,6 +120,15 @@
     }
     v(5mm)
   }
+}
+
+#let question-image(fig) = context {
+  let path = "/" + fig.file
+  let width = if "width_mm" in fig { calc.min(column-width, fig.width_mm * 1mm) } else {
+    column-width * (fig.at("width_percent", default: style.figures.width_percent) / 100)
+  }
+  let picture = image(path, width: width)
+  if measure(picture).height > body-height { image(path, height: body-height) } else { picture }
 }
 
 #let question(number, q) = {
@@ -125,6 +144,10 @@
     v(1.8mm)
     block(width: 100%, inset: (left: 2.5mm), stroke: (left: 1pt + rule),
       aligned(style.alignment.passage, text(font: serif, q.passage)))
+  }
+  for fig in q.figures {
+    v(1.8mm)
+    align(center, question-image(fig))
   }
   if q.choices.len() > 0 {
     v(1.8mm)
@@ -144,11 +167,15 @@
 }
 
 #let items = bank.enumerate().map(((i, q)) => question(i + 1, q))
+#if bottom-fields {
+  place(bottom, float: true, clearance: field-clearance, [#field-grid <candidate-panel>])
+}
 #masthead
 #context {
   // Balance a short paper by its printed heights, including wrapped choices.
   let heights = items.map(item => measure(item, width: column-width).height)
   let available = body-height - measure(masthead, width: body-width).height
+  if bottom-fields { available -= measure(field-grid, width: body-width).height + field-clearance }
   let total = heights.sum() + gap * (items.len() - 1)
   let split = none
   if column-count == 2 and items.len() > 1 and total <= 2 * available + gap {

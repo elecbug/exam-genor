@@ -7,7 +7,8 @@ from .bank import ExamError, read_json_object
 
 
 DEFAULT_STYLE = {
-    "layout": {"columns": 2},
+    "layout": {"columns": 2, "candidate_fields_position": "top"},
+    "figures": {"width_percent": 100},
     "margins_mm": {"top": 17, "right": 17, "bottom": 19, "left": 17},
     "spacing_mm": {"columns": 10, "questions": 6, "choices": 1.2, "answer_lines": 7},
     "alignment": {"title": "left", "prompt": "left", "passage": "left", "choices": "left"},
@@ -26,9 +27,15 @@ DEFAULT_STYLE = {
 
 
 def _validate_value(group, key, value, location):
-    if group == "layout":
+    if group == "layout" and key == "candidate_fields_position":
+        if value not in ("top", "bottom"):
+            raise ExamError(f"{location} must be 'top' or 'bottom'")
+    elif group == "layout":
         if type(value) is not int or value not in (1, 2):
             raise ExamError(f"{location} must be the integer 1 or 2")
+    elif group == "figures":
+        if type(value) not in (int, float) or not 0 < value <= 100:
+            raise ExamError(f"{location} must be greater than zero and at most 100")
     elif group == "show":
         if type(value) is not bool:
             raise ExamError(f"{location} must be true or false")

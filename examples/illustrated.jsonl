@@ -1,0 +1,2 @@
+{"prompt":"아래 모형에서 달의 밝은 부분이 보이는 면의 절반인 것은?","figures":[{"file":"moon-phases.svg","width_percent":80}],"choices":["A","B","C"],"points":2}
+{"prompt":"같은 달인데도 지구에서 보이는 밝은 부분의 모양이 달라지는 이유를 설명하시오.","answer_lines":3,"points":4}

@@ -113,6 +113,24 @@ class StyleTests(unittest.TestCase):
         self.assertEqual(hidden.read_bytes(), expected.read_bytes())
 
     @unittest.skipUnless(shutil.which("pdftotext"), "PDF coordinates require pdftotext")
+    def test_bottom_fields_are_reserved_once_on_the_first_page(self):
+        self.bank.write_text("\n".join(json.dumps({"prompt": f"Prompt{i}."}) for i in range(150)),
+                             encoding="utf-8")
+        style = {"layout": {"candidate_fields_position": "bottom"}, "show": {"column_divider": True}}
+        self.pdf_words(style)
+        data = subprocess.check_output(["pdftotext", "-bbox", str(self.root / "paper.pdf"), "-"])
+        pages = ET.fromstring(data).findall(".//{*}page")
+        self.assertGreater(len(pages), 1)
+        words = pages[0].findall(".//{*}word")
+        name = next(w for w in words if w.text == "Name")
+        self.assertGreater(float(name.get("yMin")), 700)
+        self.assertTrue(all(float(w.get("yMax")) < float(name.get("yMin"))
+                            for w in words if w.text.startswith("Prompt")))
+        self.assertFalse(any(w.text == "Name" for page in pages[1:] for w in page.findall(".//{*}word")))
+        style["show"]["candidate_fields"] = False
+        self.assertNotIn("Name", [w.text for w in self.pdf_words(style)])
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF coordinates require pdftotext")
     def test_single_column_uses_full_width_and_ignores_divider(self):
         style = {"layout": {"columns": 1}, "alignment": {"prompt": "right"}}
         words = self.pdf_words(style)

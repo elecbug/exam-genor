@@ -3,7 +3,8 @@
 import json
 import random
 import re
-from pathlib import Path
+import sys
+from pathlib import Path, PureWindowsPath
 
 
 class ExamError(ValueError):
@@ -48,6 +49,36 @@ def _string_list(record, key):
     return [value.strip() for value in values]
 
 
+def _figures(record):
+    entries = record.get("figures", [])
+    if not isinstance(entries, list):
+        raise ExamError("figures must be an array")
+    figures = []
+    for index, entry in enumerate(entries):
+        field = f"figures[{index}]"
+        if isinstance(entry, str):
+            entry = {"file": entry}
+        if not isinstance(entry, dict) or entry.keys() - {"file", "width_percent", "width_mm"}:
+            raise ExamError(f"{field} must be a filename or an object with file and optional width")
+        name = entry.get("file")
+        if (not isinstance(name, str) or not name.strip() or name in (".", "..")
+                or "\x00" in name or PureWindowsPath(name).name != name):
+            raise ExamError(f"{field}.file must be a filename inside the figures directory")
+        figure = {"file": name}
+        if "width_percent" in entry and "width_mm" in entry:
+            raise ExamError(f"{field}: choose width_percent or width_mm")
+        for key in ("width_percent", "width_mm"):
+            if key in entry:
+                width = entry[key]
+                limit = 100 if key == "width_percent" else sys.float_info.max
+                if type(width) not in (int, float) or not 0 < width <= limit:
+                    raise ExamError(f"{field}.{key} must be positive and finite"
+                                    + (" and at most 100" if key == "width_percent" else ""))
+                figure[key] = width
+        figures.append(figure)
+    return figures
+
+
 def read_metadata(path):
     record = read_json_object(path)
     try:
@@ -82,6 +113,7 @@ def read_bank(path):
                 questions.append({
                     "prompt": _text(record, "prompt", required=True),
                     "passage": _text(record, "passage"),
+                    "figures": _figures(record),
                     "choices": choices,
                     "points": points,
                     "answer_lines": _integer(record.get("answer_lines", 0), "answer_lines", 0),
