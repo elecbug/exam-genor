@@ -13,6 +13,7 @@ docker compose up --build -d
 Open [the editor on port 8800](http://localhost:8800). The container runs Gunicorn on port 8000. Compose publishes host port 8800 and creates a dedicated bridge with subnet `10.230.12.0/24`. Korean print fonts are installed in the image.
 
 - Use the sidebar to edit exam information, questions, shared passages, images, style and selection rules. Use **폼 편집** for labeled fields and checkboxes or **JSON** for the current section’s source. **JSON 적용** applies the draft. Invalid JSON stays in the editor until corrected.
+- In a printable text field, choose **원문** to edit Markdown or **스타일** to edit with formatting visible. Click a typeset formula to edit its LaTeX. Both views update the same source string. The toolbar and shortcuts work in either view.
 - The preview renders the actual exam. **시험지 생성** downloads the selected PDF, a ZIP of PNG pages, or a ZIP of all three documents. The selection panel includes the generator’s count and score check. Random and blueprint draws use seed 17 when the web seed field is empty so the preview and download agree.
 - **불러오기** and **내보내기** work with a portable project or one configuration at a time. A full project includes metadata, the bank, style, blueprint, output settings and Base64-encoded figures. Filenames can be arbitrary on import; select the file’s content type. Export uses the exam title and a type marker.
 - To save a private draft, choose **저장**, then sign in or create an account. **내 프로젝트** opens saved drafts for the signed-in account. Saving includes uploaded figures. If two tabs edit the same revision, a conflicting save is rejected and the current draft can still be exported.
@@ -166,7 +167,9 @@ Save the metadata as a single UTF-8 JSON object. Only `title` is required. The f
 
 ## Question bank JSONL
 
-Write one JSON object per line in a UTF-8 file. Use `\n` inside a JSON string for a line break. Question text is printed literally.
+Write one JSON object per line in a UTF-8 file. Use `\n` inside a JSON string for a line break.
+
+To print a blank exam form, use an empty JSONL file with the default whole-bank selection, or choose **새 시험지 → 빈 시험지** in the web editor. The preview, PDF and PNG use the same header, candidate fields, column divider and footer settings as a populated exam.
 
 ```jsonl
 {"prompt":"Which object orbits Earth?","choices":["The Moon","The Sun","Mars"],"points":2}
@@ -186,11 +189,33 @@ Write one JSON object per line in a UTF-8 file. Use `\n` inside a JSON string fo
 | `explanation`, `rubric` | Strings | Teacher-only explanation and scoring criteria |
 | `unit`, `difficulty`, `type` | Strings | Quota filters. Type defaults to `choice` when choices are present and `written` otherwise. |
 | `passage_id` | String | Reference to a shared passage in the metadata |
-| `blocks` | Ordered array | Text, math, tables and images between the legacy passage/figures and the choices |
+| `blocks` | Ordered array | Text, math, code, tables and images between the passage/figures and the choices |
 | `page_break_before` | Boolean | Begin this question on a fresh exam page. Ignored for the first selected question. |
 | `work_space_mm` | Nonnegative number | Additional unruled workspace in millimeters. Also used for written responses on the answer sheet. |
 
 The default paper flows down the left column and then down the right. Short two-column papers balance the columns by the height of the printed questions. Single-column papers flow from top to bottom. Longer papers continue onto additional pages.
+
+### Markdown and inline LaTeX
+
+Use Markdown in prompts, choices, passages, text blocks, table cells, written answers, explanations, rubrics and the printed title, organization, subject, date and instructions. Identifiers, filenames and candidate field labels are plain strings. Use Command in place of Ctrl on macOS.
+
+| Format | Source | Editor shortcut |
+| --- | --- | --- |
+| Bold | `**important**` | Ctrl+B |
+| Italic | `*variable*` | Ctrl+I |
+| Underline | `<u>label</u>` | Ctrl+U |
+| Strikethrough | `~~old value~~` | Ctrl+Shift+X |
+| Inline code | `` `print(x)` `` | Ctrl+E |
+| Code block | Surround lines with three backticks, optionally followed by a language on the opening line | Ctrl+Shift+C |
+| Inline LaTeX | `$\frac{a}{b}$` | Ctrl+Shift+M |
+
+For example, this JSONL record prints a fraction in the prompt and literal code in the passage. JSON strings escape each LaTeX backslash with a second backslash. In the form editor, enter the LaTeX directly. Escape a literal dollar sign in prose as `\$`. Fenced code preserves indentation and treats Markdown and dollar signs literally.
+
+```jsonl
+{"prompt":"Find **half** of $\\frac{3}{4}$.","passage":"```python\nvalue = 3 / 4\nprint(value / 2)\n```","answer":"$\\frac{3}{8}$"}
+```
+
+The styled editor ships with the Python package and Docker image. After changing its dependencies or `frontend/editor.js`, run `npm ci` and `npm run build` in `frontend/` to regenerate the local browser bundle and license notices.
 
 ### Shared passages
 
@@ -220,7 +245,7 @@ The following JSON object is shown across lines for readability. Put it on one l
 }
 ```
 
-Math blocks accept LaTeX math expressions including fractions and matrices. They render locally as vector graphics. Text blocks print literally. Table rows must be nonempty and rectangular, with string or numeric cells. The optional header row repeats when a table spans pages. Image blocks use the same folder and width settings as `figures`. A block with `keep_with_next: true` stays with the following block, including the first choice after a question’s last block. A chain taller than the printable area can split. Use `page_break_before` on a question to start a new page in either column layout.
+Math blocks accept LaTeX expressions including fractions and matrices. They render locally as vector graphics. Text blocks support Markdown. For literal code, use `{"type":"code","text":"if x:\n    print(x)"}`. Table rows must be nonempty and rectangular, with string or numeric cells. The optional header row repeats when a table spans pages. Image blocks use the same folder and width settings as `figures`. A block with `keep_with_next: true` stays with the following block, including the first choice after a question’s last block. A chain taller than the printable area can split. Use `page_break_before` on a question to start a new page in either column layout.
 
 The [assessment metadata](examples/assessment.meta.json), [question bank](examples/assessment.questions.jsonl) and [blueprint](examples/assessment.blueprint.json) form a runnable example.
 

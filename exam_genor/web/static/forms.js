@@ -1,5 +1,6 @@
 import {
   el,
+  icon,
   btn,
   field,
   check,
@@ -10,6 +11,7 @@ import {
   assign,
   readBase64,
 } from "./ui.js";
+import { richField } from "./rich-input.js";
 
 export const tabs = [
   ["metadata", "시험 정보", "info"],
@@ -26,7 +28,7 @@ export const docNames = {
   bundle: "전체 세트",
 };
 const numeric = { type: "number", min: 0 },
-  area = { type: "area", wide: true };
+  area = { rich: true, wide: true, rows: 3 };
 const styleLabels = {
   layout: "용지 배치",
   columns: "칼럼 수",
@@ -67,7 +69,8 @@ const styleLabels = {
   column_divider: "칼럼 분할선",
 };
 function valueField(c, obj, key, label, options = {}) {
-  return field(
+  const render = options.rich ? richField : field;
+  return render(
     label,
     obj[key],
     (v) => {
@@ -123,10 +126,14 @@ function metaForm(c) {
   return [
     panel(
       fields(
-        valueField(c, m, "title", "시험지 제목", { wide: true }),
-        valueField(c, m, "organization", "학교·기관"),
-        valueField(c, m, "subject", "과목"),
-        valueField(c, m, "date", "시험 날짜", { placeholder: "2026. 06. 18." }),
+        valueField(c, m, "title", "시험지 제목", {
+          rich: true,
+          wide: true,
+          rows: 1,
+        }),
+        valueField(c, m, "organization", "학교·기관", { rich: true, rows: 1 }),
+        valueField(c, m, "subject", "과목", { rich: true, rows: 1 }),
+        valueField(c, m, "date", "시험 날짜", { rich: true, rows: 1 }),
         valueField(c, m, "duration_minutes", "시험 시간 (분)", {
           ...numeric,
           min: 1,
@@ -175,16 +182,19 @@ function imageFields(c, fig, update) {
   const names = Object.keys(c.p.figures),
     unit = "width_mm" in fig ? "width_mm" : "width_percent";
   if (fig.file && !names.includes(fig.file)) names.push(fig.file);
+  const picker = field(
+    "이미지",
+    fig.file ?? "",
+    (v) => {
+      fig.file = v;
+      update();
+    },
+    { wide: true, choices: [["", "이미지 선택"], ...names] },
+  );
+  picker.classList.add("image-choice");
+  picker.append(icon("image"));
   return fields(
-    field(
-      "이미지",
-      fig.file ?? "",
-      (v) => {
-        fig.file = v;
-        update();
-      },
-      { wide: true, choices: [["", "이미지 선택"], ...names] },
-    ),
+    picker,
     field(
       "너비 단위",
       unit,
@@ -231,14 +241,15 @@ function tableEditor(c, block) {
           el(
             "td",
             {},
-            el("input", {
+            richField(
+              y + 1 + "행 " + (x + 1) + "열",
               value,
-              "aria-label": y + 1 + "행 " + (x + 1) + "열",
-              oninput: (e) => {
-                row[x] = e.target.value;
+              (text) => {
+                row[x] = text;
                 c.touch();
               },
-            }),
+              { compact: true, rows: 1 },
+            ),
           ),
         ),
       ),
@@ -281,7 +292,13 @@ function tableEditor(c, block) {
   );
 }
 function blocksEditor(c, blocks, attach = () => {}) {
-  const kinds = { text: "텍스트", math: "수식", table: "표", image: "이미지" };
+  const kinds = {
+    text: "텍스트",
+    math: "수식",
+    code: "코드 블록",
+    table: "표",
+    image: "이미지",
+  };
   const kind = el(
     "select",
     { "aria-label": "추가할 블록 종류" },
@@ -294,13 +311,19 @@ function blocksEditor(c, blocks, attach = () => {}) {
       let content;
       if (b.type === "image") content = imageFields(c, b, c.touch);
       else if (b.type === "table") content = tableEditor(c, b);
+      else if (b.type === "code")
+        content = valueField(c, b, "text", "코드", {
+          type: "area",
+          wide: true,
+          rows: 5,
+        });
       else
         content = valueField(
           c,
           b,
           b.type === "math" ? "latex" : "text",
           b.type === "math" ? "수식 (LaTeX)" : "본문",
-          area,
+          b.type === "math" ? { type: "area", wide: true } : area,
         );
       return el(
         "div",
@@ -436,14 +459,15 @@ function questionsForm(c) {
         "div",
         { class: "stack" },
         ...q.choices.map((value, n) => {
-          const input = el("input", {
+          const input = richField(
+            "선택지 " + (n + 1),
             value,
-            "aria-label": "선택지 " + (n + 1),
-            oninput: (e) => {
-              q.choices[n] = e.target.value;
+            (text) => {
+              q.choices[n] = text;
               c.touch();
             },
-          });
+            { compact: true, rows: 1 },
+          );
           return el(
             "div",
             { class: "inline-row" },
@@ -619,7 +643,7 @@ function passagesForm(c) {
             ? el(
                 "div",
                 { class: "stack" },
-                field(
+                richField(
                   "지문 내용",
                   body,
                   (v) => {
@@ -632,7 +656,7 @@ function passagesForm(c) {
                   "블록으로 편집",
                   () =>
                     mutate(c, () => {
-                      map[id] = [{ type: "text", text: body }];
+                      map[id] = [{ type: "text", text: map[id] }];
                     }),
                   "list",
                 ),
@@ -673,6 +697,7 @@ function figuresForm(c) {
     type: "file",
     accept: "image/*",
     multiple: true,
+    hidden: true,
     "aria-label": "이미지 파일",
     onchange: async () => {
       try {
@@ -700,7 +725,12 @@ function figuresForm(c) {
   });
   return [
     panel(
-      heading("이미지 파일", "image"),
+      el(
+        "div",
+        { class: "panel-title" },
+        heading("이미지 파일", "image"),
+        btn("이미지 선택", () => input.click(), "upload", "btn image-picker"),
+      ),
       input,
       ...Object.keys(c.p.figures).map((name) =>
         el(

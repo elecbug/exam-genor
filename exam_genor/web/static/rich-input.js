@@ -1,0 +1,256 @@
+import { el } from "./ui.js";
+
+const formats = [
+  ["bold", "굵게", "B", "**", "b"],
+  ["italic", "기울임", "I", "*", "i"],
+  ["underline", "밑줄", "U", "<u>", "u"],
+  ["strike", "취소선", "S", "~~", "shift+x"],
+  ["code", "인라인 코드", "</>", "`", "e"],
+  ["block", "코드 블록", "{ }", "```", "shift+c"],
+  ["math", "인라인 수식", "ƒx", "$", "shift+m"],
+];
+
+function fenceFor(text, minimum) {
+  let length = minimum;
+  for (const run of text.matchAll(/`+/g))
+    length = Math.max(length, run[0].length + 1);
+  return "`".repeat(length);
+}
+
+// Return one edit and the selection to restore. Both views edit identical Markdown offsets.
+function formatText(text, from, to, kind, marker) {
+  if (kind === "block") {
+    from = text.slice(0, from).lastIndexOf("\n") + 1;
+    const end = text.indexOf("\n", Math.max(from, to - 1));
+    to = end < 0 ? text.length : end;
+  }
+  let picked = text.slice(from, to);
+  let open = marker,
+    close = kind === "underline" ? "</u>" : marker;
+  if (kind === "block") {
+    const entire = /^(`{3,}|~{3,})[^\n]*\n([\s\S]*)\n\1$/.exec(picked);
+    if (entire) return [from, to, entire[2], from, from + entire[2].length];
+    const before = /(?:^|\n)(`{3,}|~{3,})[^\n]*\n$/.exec(text.slice(0, from));
+    if (before && text.slice(to).startsWith("\n" + before[1])) {
+      const start = from - before[0].trimStart().length;
+      return [
+        start,
+        to + before[1].length + 1,
+        picked,
+        start,
+        start + picked.length,
+      ];
+    }
+    const fence = fenceFor(picked, 3);
+    open = fence + "\n";
+    close = "\n" + fence;
+  } else {
+    if (
+      picked.length >= open.length + close.length &&
+      picked.startsWith(open) &&
+      picked.endsWith(close)
+    ) {
+      const inner = picked.slice(open.length, -close.length);
+      return [from, to, inner, from, from + inner.length];
+    }
+    if (
+      from >= open.length &&
+      text.slice(from - open.length, from) === open &&
+      text.startsWith(close, to)
+    ) {
+      const start = from - open.length;
+      return [start, to + close.length, picked, start, start + picked.length];
+    }
+    if (
+      from === to &&
+      from >= open.length &&
+      text.startsWith(close, to) &&
+      text.lastIndexOf(open, from - open.length) >= 0
+    ) {
+      return [from, to, "", to + close.length, to + close.length];
+    }
+    if (kind === "code" && picked.includes("`")) {
+      const fence = fenceFor(picked, 1);
+      open = fence + " ";
+      close = " " + fence;
+    } else if (picked.trim()) {
+      from += picked.length - picked.trimStart().length;
+      to -= picked.length - picked.trimEnd().length;
+      picked = text.slice(from, to);
+    }
+  }
+  const start = from + open.length;
+  return [from, to, open + picked + close, start, start + picked.length];
+}
+
+class RichInput extends HTMLElement {
+  disconnectedCallback() {
+    this.view?.destroy();
+    this.view = null;
+  }
+}
+customElements.define("exam-rich-input", RichInput);
+
+export function richField(
+  label,
+  value,
+  set,
+  { rows = 2, wide = false, compact = false } = {},
+) {
+  const root = el("exam-rich-input", {
+    class: "rich-field" + (wide ? " wide" : "") + (compact ? " compact" : ""),
+    role: "group",
+    "aria-label": label + " 편집기",
+  });
+  const source = el("textarea", {
+    rows,
+    "aria-label": label,
+    value: value ?? "",
+    oninput: () => set(source.value),
+  });
+  const host = el("div", { class: "rich-surface", hidden: true });
+  const error = el("p", { class: "error", role: "alert", hidden: true });
+  const actions = el("div", {
+    class: "rich-tools",
+    role: "group",
+    "aria-label": "서식",
+  });
+  const commands = new Map();
+  for (const [kind, name, glyph, marker, key] of formats) {
+    const apply = () => {
+      const { from, to } = root.view?.selection() ?? {
+        from: source.selectionStart,
+        to: source.selectionEnd,
+      };
+      const edit = formatText(source.value, from, to, kind, marker);
+      if (root.view) root.view.replace(...edit);
+      else {
+        const [start, end, insert, anchor, head] = edit;
+        source.focus();
+        if (source.value.slice(start, end) !== insert) {
+          source.setSelectionRange(start, end);
+          // Native insertion joins the textarea's undo history and emits input.
+          if (!document.execCommand("insertText", false, insert)) {
+            source.setRangeText(insert, start, end);
+            set(source.value);
+          }
+        }
+        source.setSelectionRange(anchor, head);
+      }
+    };
+    commands.set(key, apply);
+    const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+    const title =
+      name +
+      " (" +
+      mod +
+      key.replace("shift+", "Shift+").replace(/.$/, (s) => s.toUpperCase()) +
+      ")";
+    actions.append(
+      el(
+        "button",
+        {
+          type: "button",
+          class: "tool-" + kind,
+          title,
+          "aria-label": name,
+          onmousedown: (e) => e.preventDefault(),
+          onclick: apply,
+        },
+        glyph,
+      ),
+    );
+  }
+  root.addEventListener(
+    "keydown",
+    (e) => {
+      if (
+        (!e.ctrlKey && !e.metaKey) ||
+        e.altKey ||
+        e.isComposing ||
+        !(e.target === source || host.contains(e.target))
+      )
+        return;
+      const prefix = e.shiftKey ? "shift+" : "";
+      const command =
+        commands.get(prefix + e.key.toLowerCase()) ??
+        commands.get(prefix + e.code.replace(/^Key/, "").toLowerCase());
+      if (command) {
+        e.preventDefault();
+        e.stopPropagation();
+        command();
+      }
+    },
+    true,
+  );
+
+  const rawButton = el(
+    "button",
+    { type: "button", "aria-pressed": "true", onclick: rawMode },
+    "원문",
+  );
+  const styleButton = el(
+    "button",
+    { type: "button", "aria-pressed": "false", onclick: styleMode },
+    "스타일",
+  );
+  function display(styled) {
+    source.hidden = styled;
+    host.hidden = !styled;
+    rawButton.setAttribute("aria-pressed", String(!styled));
+    styleButton.setAttribute("aria-pressed", String(styled));
+    root.classList.toggle("is-styled", styled);
+  }
+  async function styleMode() {
+    if (root.view) {
+      root.view.focus();
+      return;
+    }
+    styleButton.disabled = true;
+    try {
+      const { createEditor } = await import("./styled-editor.js");
+      if (!root.isConnected) return;
+      display(true);
+      source.removeAttribute("aria-label");
+      const selection = {
+        anchor: source.selectionStart,
+        head: source.selectionEnd,
+      };
+      root.view = createEditor(host, source.value, selection, label, (text) => {
+        source.value = text;
+        set(text);
+      });
+      error.hidden = true;
+      root.view.focus();
+    } catch {
+      display(false);
+      source.setAttribute("aria-label", label);
+      error.textContent = "스타일 편집기를 열 수 없습니다. 다시 시도하세요.";
+      error.hidden = false;
+    } finally {
+      styleButton.disabled = false;
+    }
+  }
+  function rawMode() {
+    const selection = root.view?.selection();
+    root.view?.destroy();
+    root.view = null;
+    display(false);
+    source.setAttribute("aria-label", label);
+    source.focus();
+    if (selection) source.setSelectionRange(selection.from, selection.to);
+  }
+  root.append(
+    el(
+      "div",
+      { class: "rich-heading" },
+      compact ? null : el("span", { class: "field-label" }, label),
+      el("div", { class: "segments" }, rawButton, styleButton),
+    ),
+    actions,
+    source,
+    host,
+    error,
+  );
+  return root;
+}

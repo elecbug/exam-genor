@@ -1,8 +1,9 @@
 import json
 import os
+import secrets
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request
+from flask import Flask, abort, g, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
@@ -34,8 +35,9 @@ def create_app(config=None):
     def headers(response):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
+        nonce = f" 'nonce-{g.style_nonce}'" if "style_nonce" in g else ""
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
+            f"default-src 'self'; script-src 'self'; style-src 'self'{nonce}; img-src 'self' data: blob:; "
             "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         if request.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
@@ -46,8 +48,10 @@ def create_app(config=None):
         return jsonify(error=error.description), error.code
 
     @app.get("/")
+    @app.get("/assets/index.html")
     def index():
-        return app.send_static_file("index.html")
+        g.style_nonce = secrets.token_urlsafe(24)
+        return render_template("index.html", style_nonce=g.style_nonce)
 
     @app.get("/health")
     def health():

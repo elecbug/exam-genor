@@ -98,6 +98,10 @@ def _blocks(entries):
             block = {"type": kind, "keep_with_next": _flag(entry, "keep_with_next")}
             if kind == "text":
                 block["text"] = _text(entry, "text", required=True)
+            elif kind == "code":
+                # Keep indentation and trailing newlines in literal source code.
+                _text(entry, "text", required=True)
+                block["text"] = entry["text"]
             elif kind == "math":
                 block["latex"] = _text(entry, "latex", required=True)
             elif kind == "image":
@@ -113,7 +117,7 @@ def _blocks(entries):
                 block["rows"] = [[str(cell) for cell in row] for row in rows]
                 block["header"] = _flag(entry, "header")
             else:
-                raise ExamError("type must be text, math, table or image")
+                raise ExamError("type must be text, code, math, table or image")
             result.append(block)
         except ExamError as exc:
             raise ExamError(f"blocks[{i}]: {exc}") from exc
@@ -205,8 +209,6 @@ def read_bank(path):
                 })
             except ExamError as exc:
                 raise ExamError(f"{location}: {exc}") from exc
-    if not questions:
-        raise ExamError(f"{path}: question bank is empty")
     return questions
 
 

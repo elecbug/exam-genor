@@ -523,7 +523,7 @@ function newDialog() {
     if (blank) {
       Object.assign(data, {
         metadata: { title: "새 시험지", language: "ko" },
-        questions: [{ prompt: "", points: 1 }],
+        questions: [],
         style: {},
         blueprint: { quotas: [] },
         figures: {},

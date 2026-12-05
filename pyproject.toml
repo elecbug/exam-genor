@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Generate one- and two-column exam papers from JSON and JSONL."
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["typst>=0.15,<0.16", "ziamath>=0.13,<0.14"]
+dependencies = ["typst>=0.15,<0.16", "ziamath>=0.13,<0.14", "markdown-it-py>=4,<5"]
 
 [project.optional-dependencies]
 web = ["Flask>=3.1,<4", "gunicorn>=23,<27"]
@@ -21,4 +21,4 @@ packages = ["exam_genor", "exam_genor.web"]
 
 [tool.setuptools.package-data]
 exam_genor = ["paper.typ"]
-"exam_genor.web" = ["static/*", "starter.project.json"]
+"exam_genor.web" = ["static/*", "templates/*", "starter.project.json"]

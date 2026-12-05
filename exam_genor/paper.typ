@@ -42,14 +42,44 @@
   else { content }
 }
 
-#set document(title: meta.title) if show-field.title
+#let code-block(source) = block(width: 100%, inset: 2mm, radius: 2pt,
+  fill: rgb(style.colors.instruction_background), layout(size => {
+    let wrapped = source.replace(regex("\\S+"), token => {
+      if measure(raw(token.text)).width <= size.width { token.text }
+      else { token.text.clusters().join("\u{200b}") }
+    })
+    align(left, raw(wrapped, block: true))
+  }))
+#let inline-parts(parts) = {
+  for part in parts {
+    if type(part) == str { text(part) }
+    else if part.kind == "strong" { text(weight: "bold", inline-parts(part.children)) }
+    else if part.kind == "em" { text(style: "italic", inline-parts(part.children)) }
+    else if part.kind == "s" { strike(inline-parts(part.children)) }
+    else if part.kind == "u" { underline(inline-parts(part.children)) }
+    else if part.kind == "code" { raw(part.text) }
+    else if part.kind == "code_block" { code-block(part.text) }
+    else if part.kind == "math" {
+      context {
+        let natural = (part.width_em * 1em).to-absolute()
+        let width = calc.min(natural, column-width)
+        let scale = width / natural
+        box(baseline: part.depth_em * scale * 1em, image(bytes(part.svg), alt: part.latex, width: width))
+      }
+    }
+  }
+}
+#let prose(value) = if type(value) == str { text(value) } else { inline-parts(value.parts) }
+#let prompt-text(value) = text(weight: if type(value) == str { "bold" } else { "regular" }, prose(value))
+
+#set document(title: if type(meta.title) == str { meta.title } else { meta.title.plain }) if show-field.title
 #set text(font: sans, size: style.font_size_pt.body * 1pt, fill: ink, lang: meta.language)
 #set par(leading: 0.62em)
 #set block(spacing: 6pt)
 #set page(
   paper: "a4", margin: margins,
   background: if draw-divider { context {
-    let start = locate(<first-question>).position()
+    let start = locate(<question-area-start>).position()
     let page = here().page()
     if page >= start.page {
       let y = if page == start.page { start.y } else { margins.top }
@@ -67,7 +97,7 @@
     #line(length: 100%, stroke: 0.5pt + rule)
     #v(2pt)
     #grid(columns: (1fr, auto), gutter: 4mm,
-      text(size: 8pt, fill: muted, subject),
+      text(size: 8pt, fill: muted, prose(subject)),
       if show-field.page_numbers {
         text(size: 8pt, weight: "bold", counter(page).display("1 / 1", both: true))
       },
@@ -80,7 +110,7 @@
   let date = visible-text("date")
   let instructions = if document-kind == "exam" { visible-text("instructions") } else { "" }
   let details = ()
-  if subject != "" { details.push(subject) }
+  if subject != "" { details.push(prose(subject)) }
   if show-field.question_count {
     details.push(if ko { str(bank.len()) + "문항" } else {
       str(bank.len()) + if bank.len() == 1 { " question" } else { " questions" }
@@ -94,8 +124,8 @@
   let has-details = details.len() > 0 or top-fields
   if has-banner {
     grid(columns: (1fr, auto), gutter: 4mm,
-      text(size: 9pt, fill: accent, weight: "bold", org),
-      text(size: 9pt, fill: muted, date),
+      text(size: 9pt, fill: accent, weight: "bold", prose(org)),
+      text(size: 9pt, fill: muted, prose(date)),
     )
     v(2.5mm)
   }
@@ -110,7 +140,7 @@
     }
     if show-field.title {
       aligned(style.alignment.title,
-        text(font: serif, size: style.font_size_pt.title * 1pt, weight: "bold", meta.title))
+        text(font: serif, size: style.font_size_pt.title * 1pt, weight: "bold", prose(meta.title)))
       v(3mm)
     }
     if details.len() > 0 {
@@ -123,7 +153,7 @@
     if instructions != "" {
       v(3mm)
       block(width: 100%, inset: (x: 3mm, y: 2.4mm), fill: rgb(style.colors.instruction_background),
-        text(size: 9pt, instructions))
+        text(size: 9pt, prose(instructions)))
     }
     v(5mm)
   }
@@ -139,7 +169,8 @@
 }
 
 #let rich-content(entry) = {
-  if entry.type == "text" { text(entry.text) }
+  if entry.type == "text" { prose(entry.text) }
+  else if entry.type == "code" { code-block(entry.text) }
   else if entry.type == "math" { context {
     let formula = image(bytes(entry.svg), alt: entry.latex)
     let width = calc.min(measure(formula).width, column-width)
@@ -148,7 +179,7 @@
   else if entry.type == "image" { align(center, question-image(entry.figure)) }
   else if entry.type == "table" {
     let rows = entry.rows
-    let cells = rows.flatten().map(cell => text(size: 0.9em, cell))
+    let cells = rows.flatten().map(cell => text(size: 0.9em, prose(cell)))
     let n = rows.first().len()
     table(columns: (1fr,) * n, inset: 1.6mm, stroke: 0.4pt + rule,
       ..(if entry.header { (table.header(..cells.slice(0, n)),) + cells.slice(n) } else { cells }))
@@ -192,12 +223,12 @@
   }
   let label = question-label(number)
   aligned(style.alignment.prompt, [
-    #text(size: 1.1em, weight: "bold", fill: accent, label)~#text(weight: "bold", q.prompt)#score(q.points)
+    #text(size: 1.1em, weight: "bold", fill: accent, label)~#prompt-text(q.prompt)#score(q.points)
   ])
   if q.passage != "" {
     v(1.8mm)
     block(width: 100%, inset: (left: 2.5mm), stroke: (left: 1pt + rule),
-      aligned(style.alignment.passage, text(font: serif, q.passage)))
+      aligned(style.alignment.passage, text(font: serif, prose(q.passage))))
   }
   for fig in q.figures {
     v(1.8mm)
@@ -207,7 +238,7 @@
   for (i, choice) in q.choices.enumerate() {
     let row = grid(columns: (auto, 1fr), gutter: 1.8mm,
       text(size: 9pt, fill: accent, numbering("(1)", i + 1)),
-      aligned(style.alignment.choices, text(choice)))
+      aligned(style.alignment.choices, prose(choice)))
     parts.push((body: row, keep: false, gap: if i == 0 { 1.8mm } else { style.spacing_mm.choices * 1mm }))
   }
   print-parts(parts)
@@ -224,17 +255,17 @@
   text(weight: "bold", fill: accent, question-label(number))
   h(2mm)
   if document-kind == "answer-key" {
-    text(weight: "bold", q.prompt)
+    prompt-text(q.prompt)
     score(q.points)
     if q.id != "" { [ #text(size: 8pt, fill: muted, "[" + q.id + "]")] }
     v(1.8mm)
     let answer = if q.answer == none { if ko { "미입력" } else { "Not provided" } }
       else if type(q.answer) == array { q.answer.map(i => numbering("(1)", i)).join(", ") }
-      else { q.answer }
+      else { prose(q.answer) }
     text(weight: "bold", if ko { "정답  " } else { "Answer  " })
     text(answer)
-    if q.explanation != "" { v(1mm); text(if ko { "해설  " } else { "Explanation  " }); text(q.explanation) }
-    if q.rubric != "" { v(1mm); text(if ko { "채점 기준  " } else { "Rubric  " }); text(q.rubric) }
+    if q.explanation != "" { v(1mm); text(if ko { "해설  " } else { "Explanation  " }); prose(q.explanation) }
+    if q.rubric != "" { v(1mm); text(if ko { "채점 기준  " } else { "Rubric  " }); prose(q.rubric) }
   } else if q.choices.len() > 0 {
     for i in range(q.choices.len()) { text(numbering("(1)", i + 1)); h(3mm, weak: true) }
   } else {
@@ -279,7 +310,7 @@
       // Long questions may continue across columns and pages.
       let item-block = block(width: 100%, breakable: heights.at(i) > available,
         above: 0pt, below: gap, item)
-      if draw-divider and first and i == 0 { [#item-block <first-question>] } else { item-block }
+      if draw-divider and first and i == 0 { [#item-block <question-area-start>] } else { item-block }
     }
   })
 }
@@ -295,5 +326,9 @@
     }
     items.push(if document-kind == "exam" { question(i + 1, q) } else { companion(i + 1, q) })
   }
-  print-run(items, first)
+  if items.len() > 0 {
+    print-run(items, first)
+  } else {
+    [#block(height: 0pt, spacing: 0pt)[] <question-area-start>]
+  }
 }

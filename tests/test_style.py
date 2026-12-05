@@ -33,6 +33,23 @@ class StyleTests(unittest.TestCase):
         xml = subprocess.check_output(["pdftotext", "-bbox", str(pdf), "-"])
         return ET.fromstring(xml).findall(".//{*}word")
 
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF content check requires pdftotext")
+    def test_empty_bank_prints_only_the_configured_form(self):
+        self.bank.write_text("\n \n", encoding="utf-8")
+        style = {"layout": {"candidate_fields_position": "bottom"},
+                 "show": {"column_divider": True}}
+        words = {w.text: w for w in self.pdf_words(style)}
+        self.assertTrue({"Orbit", "Explain.", "Name", "0", "questions"} <= words.keys())
+        self.assertGreater(float(words["Name"].get("yMin")), 700)
+        self.assertNotIn("01", words)
+        page, = generate_exam(self.meta, self.bank, self.root / "divided",
+                              format="png", dpi=72, style_path=self.style)
+        style["show"]["column_divider"] = False
+        self.style.write_text(json.dumps(style), encoding="utf-8")
+        plain, = generate_exam(self.meta, self.bank, self.root / "plain",
+                               format="png", dpi=72, style_path=self.style)
+        self.assertNotEqual(page.read_bytes(), plain.read_bytes())
+
     @unittest.skipUnless(shutil.which("pdftotext"), "PDF coordinates require pdftotext")
     def test_style_controls_printed_geometry(self):
         original = {w.text: w for w in self.pdf_words({})}

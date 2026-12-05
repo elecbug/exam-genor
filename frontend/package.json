@@ -1,0 +1,17 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.8.1",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.38.1",
+    "@lezer/markdown": "^1.4.3",
+    "katex": "^0.16.22"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.0"
+  }
+}

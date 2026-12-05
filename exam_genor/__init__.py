@@ -9,6 +9,7 @@ import typst
 
 from .assembly import assemble
 from .bank import ExamError, read_bank, read_metadata
+from .markup import format_exam
 from .style import read_style
 
 __all__ = ["ExamError", "check_exam", "generate_exam"]
@@ -32,26 +33,13 @@ def _figure_root(directory, questions, destination):
     return root
 
 
-def _prepare(metadata_path, bank_path, style_path, figures_dir, destination, selection, *, question_body=True):
+def _prepare(metadata_path, bank_path, style_path, figures_dir, destination, selection, *, document="bundle"):
     meta = read_metadata(metadata_path)
     style = read_style(style_path)
     questions, report = assemble(read_bank(bank_path), meta.pop("passages"), **selection)
     exam = {"meta": meta, "style": style, "questions": questions}
-    if not question_body:
-        return exam, report, None
-    root = _figure_root(figures_dir, questions, destination)
-    equations = {}
-    for q in questions:
-        for block in [*q["blocks"], *q.get("shared_blocks", [])]:
-            if block["type"] == "math":
-                from ziamath import Latex
-                latex = block["latex"]
-                if latex not in equations:
-                    try:
-                        equations[latex] = Latex(latex, size=style["font_size_pt"]["body"] * 4 / 3).svg()
-                    except Exception as exc:
-                        raise ExamError(f"bank position {q['position']}: invalid math {latex!r}: {exc}") from exc
-                block["svg"] = equations[latex]
+    root = _figure_root(figures_dir, questions, destination) if document in ("exam", "bundle") else None
+    format_exam(meta, questions, style, document)
     return exam, report, root
 
 
@@ -112,7 +100,7 @@ def generate_exam(
         metadata_path, bank_path, style_path, figures_dir, destination.resolve(),
         dict(question_range=question_range, random_count=random_count, seed=seed,
              blueprint_path=blueprint_path, total_points=total_points),
-        question_body=document in ("exam", "bundle"),
+        document=document,
     )
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as temp:
