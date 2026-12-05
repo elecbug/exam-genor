@@ -8,21 +8,23 @@ from tempfile import TemporaryDirectory
 import typst
 
 from .bank import ExamError, read_bank, read_metadata, select_questions
+from .style import read_style
 
 __all__ = ["ExamError", "generate_exam"]
 
 
 def generate_exam(
     metadata_path, bank_path, output, *, format="pdf", question_range=None,
-    random_count=None, seed=None, dpi=180,
+    random_count=None, seed=None, dpi=180, style_path=None,
 ) -> list[Path]:
-    """Write one PDF file or a directory of page PNGs. Return the written paths."""
+    """Write a PDF or page PNGs, optionally using a JSON stylesheet at style_path."""
     destination = Path(output)
     if format not in ("pdf", "png"):
         raise ExamError("format must be 'pdf' or 'png'")
     if type(dpi) is not int or dpi <= 0:
         raise ExamError("dpi must be a positive integer")
-    if destination.resolve() in (Path(metadata_path).resolve(), Path(bank_path).resolve()):
+    inputs = (metadata_path, bank_path, style_path)
+    if destination.resolve() in {Path(path).resolve() for path in inputs if path is not None}:
         raise ExamError("the output path is also an input file")
     if format == "png" and destination.exists():
         if not destination.is_dir() or any(destination.iterdir()):
@@ -31,10 +33,11 @@ def generate_exam(
         raise ExamError(f"{destination}: PDF output requires a file path")
 
     meta = read_metadata(metadata_path)
+    style = read_style(style_path)
     selected = select_questions(
         read_bank(bank_path), question_range=question_range, random_count=random_count, seed=seed,
     )
-    payload = json.dumps({"meta": meta, "questions": selected}, ensure_ascii=False)
+    payload = json.dumps({"meta": meta, "questions": selected, "style": style}, ensure_ascii=False)
     try:
         rendered = typst.compile(
             files(__package__).joinpath("paper.typ").read_bytes(),

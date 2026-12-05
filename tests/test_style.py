@@ -1,0 +1,179 @@
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from exam_genor import ExamError, generate_exam
+
+
+class StyleTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.style = self.root / "style.json"
+        self.meta = self.root / "meta.json"
+        self.meta.write_text(json.dumps({
+            "title": "Orbit", "subject": "Physics", "organization": "Hanbit",
+            "date": "June", "duration_minutes": 45, "instructions": "Explain.",
+            "language": "en", "candidate_fields": ["Name", "ID", "Class"],
+        }), encoding="utf-8")
+        self.bank = self.root / "bank.jsonl"
+        self.bank.write_text("\n".join(json.dumps({"prompt": prompt, "points": 17})
+                                       for prompt in ("Cedar", "Birch", "Maple", "Oak")),
+                             encoding="utf-8")
+
+    def pdf_words(self, style):
+        self.style.write_text(json.dumps(style), encoding="utf-8")
+        pdf, = generate_exam(self.meta, self.bank, self.root / "paper.pdf", style_path=self.style)
+        xml = subprocess.check_output(["pdftotext", "-bbox", str(pdf), "-"])
+        return ET.fromstring(xml).findall(".//{*}word")
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF coordinates require pdftotext")
+    def test_style_controls_printed_geometry(self):
+        original = {w.text: w for w in self.pdf_words({})}
+        modified = {w.text: w for w in self.pdf_words({
+            "margins_mm": {"left": 25, "right": 21, "top": 25},
+            "spacing_mm": {"columns": 12, "questions": 15},
+            "alignment": {"title": "center", "prompt": "right"},
+        })}
+
+        def coord(word, key):
+            return float(modified[word].get(key))
+
+        pt = 72 / 25.4
+        self.assertAlmostEqual(coord("01", "xMin"), 25 * pt, delta=0.5)
+        self.assertAlmostEqual(coord("Orbit", "yMin") - float(original["Orbit"].get("yMin")),
+                               8 * pt, delta=0.5)
+        title_center = (coord("Orbit", "xMin") + coord("Orbit", "xMax")) / 2
+        self.assertAlmostEqual(title_center, (25 + 210 - 21) / 2 * pt, delta=1)
+        self.assertAlmostEqual(coord("Maple", "xMax"), (210 - 21) * pt, delta=0.5)
+        self.assertAlmostEqual(coord("03", "xMin") - coord("Cedar", "xMax"), 12 * pt, delta=0.5)
+        old_gap = float(original["Birch"].get("yMin")) - float(original["Cedar"].get("yMin"))
+        self.assertAlmostEqual(coord("Birch", "yMin") - coord("Cedar", "yMin") - old_gap,
+                               9 * pt, delta=0.5)
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF content check requires pdftotext")
+    def test_fields_can_be_hidden_independently(self):
+        markers = {
+            "title": "Orbit", "subject": "Physics", "organization": "Hanbit",
+            "date": "June", "duration_minutes": "min", "instructions": "Explain.",
+            "question_count": "questions", "candidate_fields": "Name", "page_numbers": "/", "points": "pts",
+        }
+        default = [w.text for w in self.pdf_words({})]
+        self.assertEqual(default.count("Physics"), 2)
+        for field, marker in markers.items():
+            with self.subTest(field=field):
+                words = [w.text for w in self.pdf_words({"show": {field: False}})]
+                self.assertNotIn(marker, words)
+                self.assertTrue((set(markers.values()) - {marker}) <= set(words))
+        hidden = [w.text for w in self.pdf_words({"show": dict.fromkeys(markers, False)})]
+        self.assertTrue(set(markers.values()).isdisjoint(hidden))
+        self.assertIn("Cedar", hidden)
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF content check requires pdftotext")
+    def test_candidate_fields_are_opt_in_and_ordered(self):
+        words = {w.text: w for w in self.pdf_words({})}
+        self.assertLess(float(words["Name"].get("xMin")), float(words["ID"].get("xMin")))
+        self.assertAlmostEqual(float(words["Name"].get("yMin")), float(words["ID"].get("yMin")))
+        self.assertGreater(float(words["Class"].get("yMin")), float(words["ID"].get("yMin")))
+        hidden = [w.text for w in self.pdf_words({"show": {"candidate_fields": False}})]
+        self.assertTrue({"Name", "ID", "Class"}.isdisjoint(hidden))
+        meta = json.loads(self.meta.read_text(encoding="utf-8"))
+        del meta["candidate_fields"]
+        for optional in ({}, {"candidate_fields": []}):
+            self.meta.write_text(json.dumps({**meta, **optional}), encoding="utf-8")
+            self.assertEqual(hidden, [w.text for w in self.pdf_words({})])
+        for invalid in ("Name", ["ID", " "], [17]):
+            with self.subTest(invalid=invalid):
+                self.meta.write_text(json.dumps({**meta, "candidate_fields": invalid}), encoding="utf-8")
+                with self.assertRaisesRegex(ExamError, "candidate_fields"):
+                    self.pdf_words({})
+
+    def test_cli_hidden_answer_lines_match_question_without_writing_space(self):
+        question = {"prompt": "Cedar", "points": 17, "answer_lines": 100}
+        self.bank.write_text(json.dumps(question), encoding="utf-8")
+        self.style.write_text('{"show":{"answer_lines":false}}', encoding="utf-8")
+        output = self.root / "hidden"
+        subprocess.run([sys.executable, "-m", "exam_genor", str(self.meta), str(self.bank),
+                        "--format", "png", "--dpi", "72", "--style", str(self.style),
+                        "-o", str(output)], check=True, capture_output=True)
+        visible = generate_exam(self.meta, self.bank, self.root / "visible", format="png", dpi=72)
+        self.assertGreater(len(visible), 1)
+        del question["answer_lines"]
+        self.bank.write_text(json.dumps(question), encoding="utf-8")
+        expected, = generate_exam(self.meta, self.bank, self.root / "plain", format="png", dpi=72)
+        hidden, = output.iterdir()
+        self.assertEqual(hidden.read_bytes(), expected.read_bytes())
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF coordinates require pdftotext")
+    def test_single_column_uses_full_width_and_ignores_divider(self):
+        style = {"layout": {"columns": 1}, "alignment": {"prompt": "right"}}
+        words = {w.text: w for w in self.pdf_words(style)}
+        prompts = [words[q] for q in ("Cedar", "Birch", "Maple", "Oak")]
+        for word in prompts:
+            self.assertAlmostEqual(float(word.get("xMax")), (210 - 17) * 72 / 25.4, delta=0.5)
+        rows = [float(w.get("yMin")) for w in prompts]
+        self.assertEqual(rows, sorted(set(rows)))
+        images = []
+        for flag in (False, True):
+            style["show"] = {"column_divider": flag}
+            self.style.write_text(json.dumps(style), encoding="utf-8")
+            page, = generate_exam(self.meta, self.bank, self.root / str(flag), format="png",
+                                  dpi=72, style_path=self.style)
+            images.append(page.read_bytes())
+        self.assertEqual(*images)
+
+    @unittest.skipUnless(shutil.which("pdftoppm"), "PDF raster comparison requires pdftoppm")
+    def test_divider_stays_inside_question_area_across_pages(self):
+        self.bank.write_text(json.dumps({"prompt": "Cedar", "answer_lines": 120}), encoding="utf-8")
+        papers = []
+        for flag in (False, True):
+            self.style.write_text(json.dumps({"show": {"column_divider": flag}}), encoding="utf-8")
+            pdf, = generate_exam(self.meta, self.bank, self.root / f"{flag}.pdf", style_path=self.style)
+            papers.append(pdf)
+        for page in ("1", "2"):
+            rasters = []
+            for pdf in papers:
+                image = subprocess.check_output(["pdftoppm", "-gray", "-r", "72", "-singlefile",
+                                                 "-f", page, "-l", page, str(pdf)])
+                _, dimensions, _, pixels = image.split(b"\n", 3)
+                width, height = map(int, dimensions.split())
+                rasters.append(pixels)
+            changed = [divmod(i, width) for i, (a, b) in enumerate(zip(*rasters)) if a != b]
+            self.assertTrue(changed)
+            self.assertTrue(all(abs(x - width / 2) < 2 for y, x in changed))
+            start, end = changed[0][0], changed[-1][0]
+            if page == "1":
+                self.assertGreater(start, 120)  # Below the header.
+            else:
+                self.assertAlmostEqual(start, 17 * 72 / 25.4, delta=2)
+            self.assertAlmostEqual(end, height - 19 * 72 / 25.4, delta=2)
+
+    def test_invalid_styles_preserve_existing_files(self):
+        pdf = self.root / "paper.pdf"
+        pdf.write_bytes(b"previous")
+        for invalid, field in [
+            ({"layout": {"columns": True}}, "layout.columns"),
+            ({"layout": {"columns": 3}}, "layout.columns"),
+            ({"show": {"points": 0}}, "show.points"),
+            ({"show": {"dates": True}}, "show.dates"),
+            ({"alignment": {"title": "diagonal"}}, "alignment.title"),
+            ({"font_size_pt": {"title": 0}}, "font_size_pt.title"),
+            ({"colors": {"accent": "blue"}}, "colors.accent"),
+            ({"spacing_mm": {"questions": -1}}, "spacing_mm.questions"),
+            ({"spacing_mm": {"columns": 200}}, "horizontal margins"),
+            ({"margins_mm": {"bottom": 290}}, "top and bottom margins"),
+        ]:
+            with self.subTest(style=invalid):
+                self.style.write_text(json.dumps(invalid), encoding="utf-8")
+                with self.assertRaises(ExamError) as error:
+                    generate_exam(self.meta, self.bank, pdf, style_path=self.style)
+                self.assertIn(field, str(error.exception))
+                self.assertEqual(pdf.read_bytes(), b"previous")
+        with self.assertRaisesRegex(ExamError, "also an input"):
+            generate_exam(self.meta, self.bank, self.style, style_path=self.style)

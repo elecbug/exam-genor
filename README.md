@@ -1,6 +1,6 @@
 # exam-genor
 
-Turn exam metadata and a question bank into a printable, two-column A4 paper. Export a searchable PDF or one PNG per page. The included Korean science exam shows multiple-choice questions, reading passages and ruled space for written answers.
+Turn exam metadata and a question bank into a printable A4 paper with one or two columns. Export a searchable PDF or one PNG per page. The included Korean science exam shows multiple-choice questions, reading passages and ruled space for written answers.
 
 ## Quick start
 
@@ -30,15 +30,62 @@ Omit the selection flag or pass `--all` to use the whole bank. Ranges use one-ba
 
 PDF is the default format. Its output path is a file and generating it again replaces that file. For PNG, supply a new or empty directory. Pages are named `page-001.png`, `page-002.png` and so on. The default resolution is 180 DPI.
 
+## Style the paper
+
+Pass a UTF-8 JSON stylesheet with `--style` for either output format. Include only the settings you want to change. The following file centers the title, leaves a wider left margin for binding and prints an undated worksheet with answer lines and hidden scores.
+
+```json
+{
+  "margins_mm": {"left": 22},
+  "spacing_mm": {"questions": 8},
+  "alignment": {"title": "center"},
+  "show": {"date": false, "points": false, "answer_lines": true}
+}
+```
+
+Try the supplied [example stylesheet](examples/style.json) with the science question bank.
+
+```sh
+exam-genor examples/metadata.json examples/questions.jsonl --style examples/style.json -o build/styled-science.pdf
+```
+
+| Group | Settings and defaults | Effect |
+| --- | --- | --- |
+| `layout` | `columns` 2 | Set to `1` for full-width questions or `2` for two columns. |
+| `margins_mm` | `top` 17, `right` 17, `bottom` 19, `left` 17 | A4 page margins in millimeters. The bottom margin includes the footer. |
+| `spacing_mm` | `columns` 10, `questions` 6, `choices` 1.2, `answer_lines` 7 | Gutter between columns, gap between questions, gap between choices and height of each ruled answer row, in millimeters. |
+| `alignment` | `title`, `prompt`, `passage`, `choices` all default to `"left"` | Each accepts `"left"`, `"center"` or `"right"`. Prompt, passage and choice text also accept `"justify"`. |
+| `font_size_pt` | `title` 26, `body` 10 | Point sizes for the title and question text. Body size also applies to passages and choices. |
+| `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 | Six-digit hex color strings for text, accents, secondary labels, rules and the instruction panel. |
+| `show` | Field switches default to `true`, `column_divider` defaults to `false` | Select which fields and rules appear, as listed below. |
+
+### Choose what appears
+
+Use JSON booleans in `show` to control visibility across the exam.
+
+| Keys | Where they appear |
+| --- | --- |
+| `title`, `organization`, `date`, `duration_minutes`, `instructions` | Individual fields in the first-page header. Hiding the title also omits it from the PDF title metadata. |
+| `subject` | Subject in the first-page header and each page footer |
+| `question_count` | Number of selected questions in the header |
+| `candidate_fields` | All candidate information fields declared in the metadata, in their original order |
+| `page_numbers` | Current and total pages in the footer |
+| `points` | Point value beside each question that specifies one |
+| `answer_lines` | Ruled writing space below each question. Set this to `false` for a separate answer sheet. Setting it to `true` uses each question’s line count. |
+| `column_divider` | Set to `true` to draw a vertical line down the middle of the two-column gutter. It starts below the header and ends above the footer on each page. Single-column papers always use the full text width. |
+
+Hidden fields and answer lines release their space. When every field in a header or footer is hidden, its divider is omitted too. The `language` metadata setting controls the language of printed labels.
+
 ## Metadata JSON
 
-Save the metadata as a single UTF-8 JSON object. Only `title` is required. The following example uses English labels for the name field, time and point values.
+Save the metadata as a single UTF-8 JSON object. Only `title` is required. The following example prints two labeled spaces for candidate information and uses English labels for time and point values.
 
 ```json
 {
   "title": "Earth and Moon",
   "organization": "Hanbit Middle School",
   "subject": "Earth Science",
+  "candidate_fields": ["Name", "Student ID"],
   "date": "June 18, 2026",
   "duration_minutes": 45,
   "language": "en",
@@ -46,7 +93,9 @@ Save the metadata as a single UTF-8 JSON object. Only `title` is required. The f
 }
 ```
 
-`duration_minutes` is a positive integer. The other fields are strings. `language` accepts `ko` (default) or `en`. Use the desired display format for `date`.
+`candidate_fields` is an optional array of nonempty labels. Each label gets a writing line in the first-page header. Fields are placed left to right, two per row. Omitting the array or using `[]` produces no candidate fields. To reuse the metadata for an anonymous exam, set `"show": {"candidate_fields": false}` in its stylesheet.
+
+`duration_minutes` is a positive integer. The remaining fields are strings. `language` accepts `ko` (default) or `en`. Use the desired display format for `date`.
 
 ## Question bank JSONL
 
@@ -65,7 +114,7 @@ Write one JSON object per line in a UTF-8 file. Use `\n` inside a JSON string fo
 | `answer_lines` | Nonnegative integer | Number of ruled lines for handwriting, default 0 |
 | `points` | Nonnegative integer | Score beside the question number, omitted when absent |
 
-The paper flows down the left column and then down the right. Short papers balance the columns by the height of the printed questions. Longer papers continue onto additional pages.
+The default paper flows down the left column and then down the right. Short two-column papers balance the columns by the height of the printed questions. Single-column papers flow from top to bottom. Longer papers continue onto additional pages.
 
 ## Call from Python
 
@@ -77,6 +126,7 @@ pages = generate_exam(
     "examples/questions.jsonl",
     "build/quiz-pages",
     format="png",
+    style_path="examples/style.json",
     random_count=4,
     seed=17,
 )

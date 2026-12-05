@@ -4,9 +4,10 @@ from . import ExamError, generate_exam
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Typeset a two-column A4 exam paper.")
+    parser = argparse.ArgumentParser(description="Typeset a one- or two-column A4 exam paper.")
     parser.add_argument("metadata", help="UTF-8 exam metadata JSON")
     parser.add_argument("bank", help="UTF-8 question bank JSONL")
+    parser.add_argument("--style", metavar="FILE", help="optional JSON stylesheet")
     parser.add_argument("-o", "--output", required=True, help="PDF file or PNG page directory")
     parser.add_argument("--format", choices=("pdf", "png"), default="pdf", help="default: pdf")
     mode = parser.add_mutually_exclusive_group()
@@ -22,7 +23,7 @@ def main():
         paths = generate_exam(
             args.metadata, args.bank, args.output, format=args.format,
             question_range=args.question_range, random_count=args.random_count,
-            seed=args.seed, dpi=args.dpi,
+            seed=args.seed, dpi=args.dpi, style_path=args.style,
         )
     except (ExamError, OSError, UnicodeError) as exc:
         parser.exit(2, f"{parser.prog}: {exc}\n")

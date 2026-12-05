@@ -2,6 +2,7 @@
   "title": "지구와 달 탐구",
   "organization": "한빛중학교 · 과학과",
   "subject": "중학교 과학",
+  "candidate_fields": ["이름", "학번"],
   "date": "2026. 06. 18.",
   "duration_minutes": 45,
   "language": "ko",

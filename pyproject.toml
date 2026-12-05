@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "exam-genor"
 version = "0.1.0"
-description = "Generate two-column exam papers from JSON and JSONL."
+description = "Generate one- and two-column exam papers from JSON and JSONL."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["typst>=0.15,<0.16"]

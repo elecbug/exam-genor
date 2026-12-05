@@ -20,6 +20,10 @@ def _object(source, location):
     return record
 
 
+def read_json_object(path):
+    return _object(Path(path).read_text(encoding="utf-8-sig"), path)
+
+
 def _text(record, key, *, required=False):
     value = record.get(key, "")
     if not isinstance(value, str):
@@ -35,12 +39,22 @@ def _integer(value, key, minimum):
     return value
 
 
+def _string_list(record, key):
+    values = record.get(key, [])
+    if not isinstance(values, list) or not all(
+        isinstance(value, str) and value.strip() for value in values
+    ):
+        raise ExamError(f"{key} must be an array of nonempty strings")
+    return [value.strip() for value in values]
+
+
 def read_metadata(path):
-    record = _object(Path(path).read_text(encoding="utf-8-sig"), path)
+    record = read_json_object(path)
     try:
         meta = {"title": _text(record, "title", required=True)}
         for key in ("organization", "subject", "date", "instructions"):
             meta[key] = _text(record, key)
+        meta["candidate_fields"] = _string_list(record, "candidate_fields")
         meta["language"] = record.get("language", "ko")
         if meta["language"] not in ("en", "ko"):
             raise ExamError("language must be 'en' or 'ko'")
@@ -61,18 +75,14 @@ def read_bank(path):
             location = f"{path}:{line_no}"
             record = _object(line, location)
             try:
-                choices = record.get("choices", [])
-                if not isinstance(choices, list) or not all(
-                    isinstance(choice, str) and choice.strip() for choice in choices
-                ):
-                    raise ExamError("choices must be an array of nonempty strings")
+                choices = _string_list(record, "choices")
                 points = None
                 if "points" in record:
                     points = _integer(record["points"], "points", 0)
                 questions.append({
                     "prompt": _text(record, "prompt", required=True),
                     "passage": _text(record, "passage"),
-                    "choices": [choice.strip() for choice in choices],
+                    "choices": choices,
                     "points": points,
                     "answer_lines": _integer(record.get("answer_lines", 0), "answer_lines", 0),
                 })

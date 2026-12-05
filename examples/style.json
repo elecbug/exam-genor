@@ -1,0 +1,9 @@
+{
+  "layout": {"columns": 2},
+  "margins_mm": {"top": 18, "right": 16, "bottom": 20, "left": 22},
+  "spacing_mm": {"columns": 9, "questions": 8, "choices": 1.5, "answer_lines": 8},
+  "alignment": {"title": "center", "passage": "justify"},
+  "font_size_pt": {"title": 24, "body": 10.5},
+  "show": {"candidate_fields": true, "date": false, "points": false, "answer_lines": true, "column_divider": true},
+  "colors": {"accent": "#254e78", "rule": "#aab9c8", "instruction_background": "#eef3f8"}
+}
