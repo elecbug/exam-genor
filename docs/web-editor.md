@@ -4,13 +4,16 @@
 
 ## Interface and print language
 
-Use the language selector beside **My projects** to switch between Korean and English. The editor starts in Korean and remembers your choice in this browser. To change labels on the printed paper, choose **Exam details → Print language**. Exam content stays in the language in which you wrote it.
+The editor first uses the language saved to your account. With **Browser language** selected, it uses the first supported language in your browser’s preference list (English or Korean). If neither appears, it opens in Korean. Change the selector beside **My projects** at any time. A signed-in choice follows your account across devices. A signed-out choice is remembered separately in that browser.
+
+Set **Exam details → Print language** to change labels on the printed paper. Switching the interface preserves your exam text and ongoing edits.
 
 ## Edit an exam
 
 1. Open **Exam details** to enter the exam title, candidate fields and sections. Each section can have its own title and column count.
-2. In **Question bank**, add a question or a subquestion. Open **Choice 1 settings** to set an ID, fix its position or add image and table blocks. **Classification and print settings** controls section assignment, column breaks and full-width questions.
+2. In **Question bank**, enter the prompt, response type, points and answer. For multiple choice, tick each correct choice. Focus a choice to access its formatting tools. Open **Choice settings** for layout and **Choice 1 settings** for an ID, fixed position or content blocks. Use **Passage and materials** for a passage, image or table, and **Subquestions** for a multipart question. **Classification and print settings** controls section assignment, column breaks and full-width questions.
 3. Use **Form** for labeled inputs and checkboxes. Use **JSON** to edit the current section’s source and **Apply JSON** to apply it. Invalid JSON stays editable. Printable text fields have **Source** and **Styled** views of the same Markdown. Both support formatting shortcuts. Click a rendered equation to edit its LaTeX.
+4. In **Style**, **Page layout** provides columns, choice layout, candidate field position and image width. Expand **Visibility**, **Margins and spacing**, **Typography and alignment** or **Colors** for detailed settings.
 
 ## Selection, preview and download
 

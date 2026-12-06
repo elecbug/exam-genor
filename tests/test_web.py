@@ -82,10 +82,36 @@ class WebTests(unittest.TestCase):
         for title in ("", "제목 없는 시험지"):
             self.sample["metadata"]["title"] = title
             self.post("projects", {"project": self.sample})
-        en = self.client.get("/api/projects").json["projects"]
+        en = self.client.get("/api/projects", headers={"Accept-Language": "en-US"}).json["projects"]
         self.assertEqual({r["title"] for r in en}, {"Untitled exam", "제목 없는 시험지"})
-        ko = self.client.get("/api/projects", headers={"X-Exam-Language": "ko"}).json["projects"]
+        ko = self.client.get("/api/projects", headers={"Accept-Language": "ko-KR"}).json["projects"]
         self.assertTrue(all(r["title"] == "제목 없는 시험지" for r in ko))
+
+    def test_language_priority_follows_account_across_devices(self):
+        endpoint = "/api/preferences/language"
+        for header, expected in [("fr, en-GB;q=0.9, ko;q=0.8", "en"), ("ko-KR,en;q=0.8", "ko"),
+                                 ("en;q=0,ja", "ko"), ("", "ko")]:
+            with self.subTest(header=header):
+                page = self.client.get("/", headers={"Accept-Language": header})
+                self.assertIn(f'<html lang="{expected}">'.encode(), page.data)
+                self.assertIn("Accept-Language", page.vary)
+        self.client.put(endpoint, json={"language": "en"}, headers=self.headers)
+        self.register("Writer")
+        self.assertEqual(self.client.get("/api/session").json, {"user": "Writer", "language": "ko", "preference": None})
+        self.client.put(endpoint, json={"language": "ko"}, headers=self.headers)
+        device = self.app.test_client()
+        device.environ_base["HTTP_ACCEPT_LANGUAGE"] = "en-US"
+        login = self.post("auth/login", {"username": "Writer", "password": "example-test-pass"}, device)
+        self.assertEqual(login.json, {"user": "Writer", "language": "ko", "preference": "ko"})
+        self.assertIn(b'<html lang="ko">', device.get("/").data)
+        self.assertEqual(device.put(endpoint, json={"language": "fr"}, headers=self.headers).status_code, 400)
+        self.assertEqual(device.put(endpoint, json={}, headers=self.headers).status_code, 400)
+        self.assertEqual(device.put(endpoint, json={"language": None}, headers=self.headers).json,
+                         {"language": "en", "preference": None})
+        self.assertIsNone(self.client.get("/api/session").json["preference"])
+        self.assertEqual(self.post("auth/logout", {}).json, {"user": None, "language": "en", "preference": "en"})
+        self.register("AnotherWriter")
+        self.assertIsNone(self.client.get("/api/session").json["preference"])
 
     def test_only_data_files_and_same_origin_writes(self):
         self.assertEqual(self.client.post("/api/auth/register", json={}).status_code, 403)

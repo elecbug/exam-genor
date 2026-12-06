@@ -8,7 +8,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
 from exam_genor.style import DEFAULT_STYLE
-from .i18n import KOREAN, t, ui_language
+from .i18n import GUEST_LANGUAGE_COOKIE, KOREAN, language_settings, t
 from . import store
 from .workspace import run_project
 
@@ -25,7 +25,11 @@ def create_app(config=None):
     app.register_blueprint(store.api)
 
     @app.before_request
-    def check_write_request():
+    def prepare_request():
+        if request.endpoint in ("static", "health"):
+            return
+        account = store.user(False)
+        g.ui = language_settings(account["language"] if account else request.cookies.get(GUEST_LANGUAGE_COOKIE))
         if request.method in ("POST", "PUT", "DELETE"):
             if request.headers.get("X-Exam-Editor") != "1" or not request.is_json:
                 abort(403, t("Send this request from the editor."))
@@ -53,9 +57,11 @@ def create_app(config=None):
     def index():
         g.style_nonce = secrets.token_urlsafe(24)
         response = app.make_response(render_template("index.html", style_nonce=g.style_nonce, t=t,
-                                                     language=ui_language(), korean=KOREAN))
+                                                     korean=KOREAN, **g.ui))
         response.vary.add("Cookie")
-        response.vary.add("X-Exam-Language")
+        response.vary.add("Accept-Language")
+        response.cache_control.private = True
+        response.cache_control.no_cache = True
         return response
 
     @app.get("/health")

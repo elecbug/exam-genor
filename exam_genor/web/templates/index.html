@@ -23,9 +23,10 @@
       </button>
       <nav id="nav" {{ attr("aria-label", "Editor sections") }}></nav>
       <div class="rail-bottom">
-        <select id="ui-language" {{ attr("aria-label","Interface language") }} {{ attr("title","Interface language") }}>
-          <option value="ko" data-ui="Korean" {% if language == "ko" %}selected{% endif %}>{{ t("Korean") }}</option>
-          <option value="en" lang="en" {% if language == "en" %}selected{% endif %}>English</option>
+        <select id="ui-language" disabled {{ attr("aria-label","Interface language") }} {{ attr("title","Interface language") }}>
+          <option value="auto" data-ui="Browser language" {% if not preference %}selected{% endif %}>{{ t("Browser language") }}</option>
+          <option value="ko" lang="ko" {% if preference == "ko" %}selected{% endif %}>한국어</option>
+          <option value="en" lang="en" {% if preference == "en" %}selected{% endif %}>English</option>
         </select>
         <button id="projects"><i data-icon="folder"></i>{{ label("My projects") }}</button>
         <button id="account">
@@ -59,18 +60,20 @@
         <section class="editing">
           <div class="pane-heading">
             <h1 id="tab-title" data-ui="Exam details">{{ t("Exam details") }}</h1>
-            <div class="segments" {{ attr("aria-label", "Editing mode") }}>
-              <button id="form-mode" aria-pressed="true">
-                <i data-icon="sliders"></i>{{ label("Form") }}</button
-              ><button id="raw-mode" aria-pressed="false">
-                <i data-icon="code"></i>JSON
-              </button>
+            <div class="editor-actions">
+              <div id="style-template-tools" hidden>
+                <button class="btn" id="style-templates" {{ attr("title","My style templates") }} {{ attr("aria-label","My style templates") }}>
+                  <i data-icon="folder-open"></i>{{ label("My style templates") }}{{ label("Templates") }}
+                </button>
+              </div>
+              <div class="segments" {{ attr("aria-label", "Editing mode") }}>
+                <button id="form-mode" aria-pressed="true">
+                  <i data-icon="sliders"></i>{{ label("Form") }}</button
+                ><button id="raw-mode" aria-pressed="false">
+                  <i data-icon="code"></i>JSON
+                </button>
+              </div>
             </div>
-          </div>
-          <div id="style-template-tools" hidden>
-            <button class="btn" id="style-templates">
-              <i data-icon="folder-open"></i>{{ label("My style templates") }}
-            </button>
           </div>
           <div id="editor"></div>
         </section>

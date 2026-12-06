@@ -20,7 +20,7 @@ SQLite 파일 `/data/workspace.sqlite3`에 사용자 계정, 비밀번호 해시
 docker volume inspect --format '{{ .Mountpoint }}' exam-genor_workspace
 ```
 
-브라우저는 최대 7일 동안 HttpOnly 쿠키 `exam_session`에 로그인 토큰을 보관합니다. HTTPS 역방향 프록시 뒤에 배포할 때는 Compose 실행 환경에 `EXAM_COOKIE_SECURE=1`을 지정합니다.
+계정별 편집기 언어도 SQLite에 저장됩니다. 비로그인 상태에서 선택한 언어는 별도의 브라우저 쿠키 `exam_ui_language`에 저장됩니다. 브라우저는 최대 7일 동안 HttpOnly 쿠키 `exam_session`에 로그인 토큰을 보관합니다. HTTPS 역방향 프록시 뒤에 배포할 때는 Compose 실행 환경에 `EXAM_COOKIE_SECURE=1`을 지정합니다.
 
 ## 로컬 개발
 

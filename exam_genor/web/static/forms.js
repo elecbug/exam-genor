@@ -63,7 +63,7 @@ const styleLabels = () => ({
   prompt: t("Prompt"),
   passage: t("Passage"),
   figures: t("Figures"),
-  width_percent: t("Default width (%)"),
+  width_percent: t("Default image width (%)"),
   show: t("Visibility"),
   organization: t("Organization"),
   subject: t("Subject"),
@@ -474,7 +474,7 @@ function questionsForm(c) {
   );
   const buttons = [btn(t("Add question"), () => add(), "plus")];
   if (q) {
-    buttons.push(btn(t("Duplicate"), () => add(true), "copy"));
+    buttons.push(btn(t("Duplicate"), () => add(true), "copy", "icon-button"));
     for (const [offset, symbol] of [
       [-1, "up"],
       [1, "down"],
@@ -507,21 +507,17 @@ function questionsForm(c) {
       ),
     );
   }
-  const head = panel(
+  const head = el(
+    "div",
+    { class: "question-picker" },
     q ? picker : heading(t("No questions")),
     el("div", { class: "toolbar" }, ...buttons),
   );
   if (!q) return [head];
-  return [
-    head,
-    questionPanel(
-      c,
-      q,
-      t("Question {n}", { n: String(i + 1).padStart(2, "0") }),
-    ),
-  ];
+  return [head, questionPanel(c, q)];
 }
-function questionPanel(c, q, title, child = false) {
+function questionPanel(c, q, title) {
+  const child = Boolean(title);
   const choice = !!q.choices?.length,
     answers = Array.isArray(q.answer) ? q.answer : [q.answer],
     selected = new Set(
@@ -541,80 +537,116 @@ function questionPanel(c, q, title, child = false) {
     if (a.length) q.answer = a.length === 1 ? a[0] : a;
     else delete q.answer;
   }
+  const choiceSettings = [];
+  const choiceRows = (q.choices ?? []).map((value, n) => {
+    const label = t("Choice {n}", { n: n + 1 });
+    const object = typeof value === "object" ? value : { text: value };
+    const attach = () => {
+      q.choices[n] = object;
+    };
+    choiceSettings.push(
+      section(
+        t("Choice {n} settings", { n: n + 1 }),
+        field(t("Choice ID"), object.id, (v) => {
+          attach();
+          assign(object, "id", v);
+          saveAnswers();
+          c.touch();
+        }),
+        check(t("Keep position fixed"), object.fixed, (v) => {
+          attach();
+          object.fixed = v;
+          c.touch();
+        }),
+        blocksEditor(c, object.blocks ?? [], (list) => {
+          attach();
+          object.blocks = list;
+        }),
+      ),
+    );
+    const correct = check(String(n + 1), selected.has(n + 1), (on) => {
+      if (on) selected.add(n + 1);
+      else selected.delete(n + 1);
+      saveAnswers();
+      c.touch();
+    });
+    correct
+      .querySelector("input")
+      .setAttribute("aria-label", t("Mark choice {n} correct", { n: n + 1 }));
+    return el(
+      "div",
+      { class: "choice-row" },
+      correct,
+      richField(
+        label,
+        object.text ?? "",
+        (text) => {
+          object.text = text;
+          if (typeof q.choices[n] !== "object") q.choices[n] = text;
+          c.touch();
+        },
+        { compact: true, rows: 1 },
+      ),
+      btn(
+        t("Delete choice"),
+        () =>
+          mutate(c, () => {
+            q.choices.splice(n, 1);
+            const remaining = [...selected];
+            selected.clear();
+            for (const s of remaining)
+              if (s !== n + 1) selected.add(s > n + 1 ? s - 1 : s);
+            saveAnswers();
+          }),
+        "close",
+        "icon-button",
+      ),
+    );
+  });
   const options = choice
     ? el(
         "div",
-        { class: "stack" },
-        ...q.choices.map((value, n) => {
-          const object = typeof value === "object" ? value : { text: value };
-          const attach = () => {
-            q.choices[n] = object;
-          };
-          const input = richField(
-            t("Choice {n}", { n: n + 1 }),
-            object.text ?? "",
-            (text) => {
-              object.text = text;
-              if (typeof q.choices[n] === "object") attach();
-              else q.choices[n] = text;
-              c.touch();
-            },
-            { compact: true, rows: 1 },
-          );
-          return el(
-            "div",
-            { class: "stack" },
-            el(
-              "div",
-              { class: "inline-row" },
-              check(String(n + 1), selected.has(n + 1), (on) => {
-                if (on) selected.add(n + 1);
-                else selected.delete(n + 1);
-                saveAnswers();
-                c.touch();
-              }),
-              input,
-              btn(
-                t("Delete choice"),
-                () =>
-                  mutate(c, () => {
-                    q.choices.splice(n, 1);
-                    const remaining = [...selected];
-                    selected.clear();
-                    for (const s of remaining)
-                      if (s !== n + 1) selected.add(s > n + 1 ? s - 1 : s);
-                    saveAnswers();
-                  }),
-                "close",
-                "icon-button",
-              ),
-            ),
-            section(
-              t("Choice {n} settings", { n: n + 1 }),
-              field(t("Choice ID"), object.id, (v) => {
-                attach();
-                assign(object, "id", v);
-                saveAnswers();
-                c.touch();
-              }),
-              check(t("Keep position fixed"), object.fixed, (v) => {
-                attach();
-                object.fixed = v;
-                c.touch();
-              }),
-              blocksEditor(c, object.blocks ?? [], (list) => {
-                attach();
-                object.blocks = list;
-              }),
-            ),
-          );
-        }),
+        { class: "choice-list" },
+        ...choiceRows,
         btn(t("Add choice"), () => mutate(c, () => q.choices.push("")), "plus"),
+        section(
+          t("Choice settings"),
+          valueField(c, q, "choice_layout", t("Choice layout"), {
+            choices: [["", t("Use stylesheet")], ...choiceLayouts()],
+          }),
+          ...choiceSettings,
+        ),
       )
     : valueField(c, q, "answer", t("Model answer"), area);
   const figs = q.figures ?? [];
+  const images = section(
+    t("Question images"),
+    ...figs.map((f, n) => {
+      const fig = typeof f === "string" ? { file: f } : f;
+      return el(
+        "div",
+        { class: "nested" },
+        moves(c, figs, n),
+        imageFields(c, fig, () => {
+          figs[n] = fig;
+          c.touch();
+        }),
+      );
+    }),
+    btn(
+      t("Insert image"),
+      () =>
+        mutate(c, () => {
+          (q.figures ??= []).push({
+            file: Object.keys(c.p.figures)[0] ?? "",
+          });
+        }),
+      "plus",
+    ),
+  );
   return panel(
-    heading(title),
+    child ? heading(title) : null,
+    valueField(c, q, "prompt", t("Prompt"), area),
     fields(
       field(
         t("Response type"),
@@ -645,19 +677,40 @@ function questionPanel(c, q, title, child = false) {
         },
       ),
       valueField(c, q, "points", t("Points"), numeric),
-      valueField(c, q, "prompt", t("Prompt"), area),
-      valueField(c, q, "passage", t("Passage"), area),
     ),
     el(
       "div",
       { class: "subgroup" },
-      heading(choice ? t("Choices and correct answers") : t("Answer")),
-      choice
-        ? valueField(c, q, "choice_layout", t("Choice layout"), {
-            choices: [["", t("Use stylesheet")], ...choiceLayouts()],
-          })
-        : null,
+      choice ? heading(t("Choices and correct answers")) : null,
       options,
+    ),
+    section(
+      t("Passage and materials"),
+      valueField(c, q, "passage", t("Passage"), area),
+      !child
+        ? field(
+            t("Shared passages"),
+            q.passage_id ?? "",
+            (v) => {
+              assign(q, "passage_id", v);
+              c.touch();
+            },
+            {
+              choices: [
+                ["", t("Do not use")],
+                ...new Set([
+                  ...Object.keys(c.p.metadata.passages ?? {}),
+                  ...(q.passage_id ? [q.passage_id] : []),
+                ]),
+              ],
+            },
+          )
+        : null,
+      images,
+      section(
+        t("Content blocks"),
+        blocksEditor(c, q.blocks ?? [], (list) => (q.blocks = list)),
+      ),
     ),
     section(
       t("Explanation and rubric"),
@@ -673,25 +726,6 @@ function questionPanel(c, q, title, child = false) {
         valueField(c, q, "type", t("Question type"), {
           placeholder: choice ? "choice" : "written",
         }),
-        child
-          ? null
-          : field(
-              t("Shared passages"),
-              q.passage_id ?? "",
-              (v) => {
-                assign(q, "passage_id", v);
-                c.touch();
-              },
-              {
-                choices: [
-                  ["", t("Do not use")],
-                  ...new Set([
-                    ...Object.keys(c.p.metadata.passages ?? {}),
-                    ...(q.passage_id ? [q.passage_id] : []),
-                  ]),
-                ],
-              },
-            ),
         valueField(c, q, "answer_lines", t("Number of answer lines"), numeric),
         child
           ? null
@@ -745,35 +779,6 @@ function questionPanel(c, q, title, child = false) {
             },
           ),
     ),
-    section(
-      t("Question images"),
-      ...figs.map((f, n) => {
-        const fig = typeof f === "string" ? { file: f } : f;
-        return el(
-          "div",
-          { class: "nested" },
-          moves(c, figs, n),
-          imageFields(c, fig, () => {
-            figs[n] = fig;
-            c.touch();
-          }),
-        );
-      }),
-      btn(
-        t("Insert image"),
-        () =>
-          mutate(c, () => {
-            (q.figures ??= []).push({
-              file: Object.keys(c.p.figures)[0] ?? "",
-            });
-          }),
-        "plus",
-      ),
-    ),
-    section(
-      t("Content blocks"),
-      blocksEditor(c, q.blocks ?? [], (list) => (q.blocks = list)),
-    ),
     child
       ? null
       : section(
@@ -783,7 +788,7 @@ function questionPanel(c, q, title, child = false) {
               "div",
               { class: "nested" },
               moves(c, q.subquestions, n),
-              questionPanel(c, part, t("Subquestion {n}", { n: n + 1 }), true),
+              questionPanel(c, part, t("Subquestion {n}", { n: n + 1 })),
             ),
           ),
           btn(
@@ -963,8 +968,9 @@ function figuresForm(c) {
 }
 function stylesForm(c) {
   const labels = styleLabels();
-  return Object.entries(c.defaults).map(([group, defaults]) => {
-    const items = Object.entries(defaults).map(([k, base]) => {
+  function controls(group, keys = Object.keys(c.defaults[group])) {
+    return keys.map((k) => {
+      const base = c.defaults[group][k];
       const val = c.p.style[group]?.[k] ?? base;
       const set = (v) => {
         assign(c.p.style[group] ?? (c.p.style[group] = {}), k, v);
@@ -1007,11 +1013,44 @@ function stylesForm(c) {
         group === "colors" ? { type: "color" } : { ...numeric, step: "any" },
       );
     });
-    return panel(
-      heading(labels[group] ?? group),
-      el("div", { class: group === "show" ? "checks" : "fields" }, ...items),
+  }
+  function groupFields(group) {
+    return el(
+      "div",
+      { class: "style-group" },
+      heading(labels[group]),
+      fields(...controls(group)),
     );
-  });
+  }
+  return [
+    panel(
+      heading(labels.layout),
+      fields(
+        ...controls("layout", [
+          "columns",
+          "choice_layout",
+          "candidate_fields_position",
+        ]),
+        ...controls("figures"),
+      ),
+    ),
+    el(
+      "div",
+      { class: "style-options" },
+      section(labels.show, el("div", { class: "checks" }, ...controls("show"))),
+      section(
+        t("Margins and spacing"),
+        groupFields("margins_mm"),
+        groupFields("spacing_mm"),
+      ),
+      section(
+        t("Typography and alignment"),
+        groupFields("font_size_pt"),
+        groupFields("alignment"),
+      ),
+      section(labels.colors, fields(...controls("colors"))),
+    ),
+  ];
 }
 function selectionForm(c) {
   const s = c.p.settings,

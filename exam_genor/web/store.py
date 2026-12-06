@@ -11,7 +11,7 @@ from pathlib import Path
 from flask import Blueprint, abort, current_app, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .i18n import KOREAN, t
+from .i18n import GUEST_LANGUAGE_COOKIE, KOREAN, LANGUAGES, language_settings, t
 from ..bank import ExamError
 from ..style import resolve_style
 from .workspace import project_data
@@ -42,6 +42,9 @@ def init_db(app):
             CREATE TABLE IF NOT EXISTS sessions (
                 token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS language_preferences (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id), language TEXT NOT NULL CHECK(language IN ('en','ko'))
+            );
             CREATE TABLE IF NOT EXISTS projects (
                 id TEXT PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users(id), title TEXT NOT NULL,
                 body TEXT NOT NULL, revision INTEGER NOT NULL, updated INTEGER NOT NULL
@@ -67,10 +70,14 @@ def digest(token):
 
 
 def user(required=True):
-    row = db().execute(
-        "SELECT u.id,u.username FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token=? AND s.expires>?",
-        (digest(request.cookies.get(COOKIE, "")), time.time()),
-    ).fetchone()
+    if "account" not in g:
+        token = request.cookies.get(COOKIE)
+        g.account = db().execute(
+            "SELECT u.id,u.username,p.language FROM users u JOIN sessions s ON u.id=s.user_id "
+            "LEFT JOIN language_preferences p ON p.user_id=u.id WHERE s.token=? AND s.expires>?",
+            (digest(token), time.time()),
+        ).fetchone() if token else None
+    row = g.account
     if row is None and required:
         abort(401, t("Sign in to continue."))
     return row
@@ -79,7 +86,30 @@ def user(required=True):
 @api.get("/session")
 def session_info():
     account = user(False)
-    return jsonify(user=account["username"] if account else None)
+    return jsonify(user=account["username"] if account else None, **g.ui)
+
+
+@api.put("/preferences/language")
+def save_language():
+    body = request.get_json()
+    preference = body.get("language")
+    if "language" not in body or (preference is not None and preference not in LANGUAGES):
+        abort(400, t("Choose a supported language."))
+    account = user(False)
+    response = jsonify(**language_settings(preference))
+    if account:
+        with db() as con:
+            if preference is None:
+                con.execute("DELETE FROM language_preferences WHERE user_id=?", (account["id"],))
+            else:
+                con.execute("INSERT INTO language_preferences VALUES(?,?) ON CONFLICT(user_id) "
+                            "DO UPDATE SET language=excluded.language", (account["id"], preference))
+    elif preference is None:
+        response.delete_cookie(GUEST_LANGUAGE_COOKIE, path="/")
+    else:
+        response.set_cookie(GUEST_LANGUAGE_COOKIE, preference, max_age=365 * 86400, httponly=True,
+                            samesite="Lax", secure=current_app.config["COOKIE_SECURE"], path="/")
+    return response
 
 
 @api.post("/auth/<action>")
@@ -89,7 +119,7 @@ def auth(action):
     if action == "logout":
         with con:
             con.execute("DELETE FROM sessions WHERE token=?", (token,))
-        response = jsonify(user=None)
+        response = jsonify(user=None, **language_settings(request.cookies.get(GUEST_LANGUAGE_COOKIE)))
         response.delete_cookie(COOKIE, path="/")
         return response
     if action not in ("login", "register"):
@@ -129,7 +159,8 @@ def auth(action):
         con.execute("DELETE FROM sessions WHERE expires<=? OR token=?", (now, token))
         con.execute("INSERT INTO sessions VALUES(?,?,?)", (digest(secret), account_id, now + LIFETIME))
         con.execute("DELETE FROM attempts WHERE address=?", (address,))
-    response = jsonify(user=username)
+    pref = con.execute("SELECT language FROM language_preferences WHERE user_id=?", (account_id,)).fetchone()
+    response = jsonify(user=username, **language_settings(pref["language"] if pref else None))
     response.set_cookie(COOKIE, secret, max_age=LIFETIME, httponly=True, samesite="Lax",
                         secure=current_app.config["COOKIE_SECURE"], path="/")
     return response

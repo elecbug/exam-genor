@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 @contextmanager
-def workspace_page():
+def workspace_page(locale="ko-KR"):
     from playwright.sync_api import sync_playwright
     from werkzeug.serving import make_server
     from exam_genor.web.app import create_app
@@ -22,7 +22,7 @@ def workspace_page():
         serving.start()
         browser = pw.chromium.launch(executable_path=os.environ["EXAM_BROWSER_BIN"])
         try:
-            context = browser.new_context(accept_downloads=True)
+            context = browser.new_context(accept_downloads=True, locale=locale)
             page = context.new_page()
             page.goto(f"http://127.0.0.1:{server.server_port}")
             yield page
@@ -36,6 +36,87 @@ def workspace_page():
 @unittest.skipUnless(os.environ.get("EXAM_BROWSER_BIN") and find_spec("playwright") and find_spec("flask"),
                      "browser integration requires Playwright and EXAM_BROWSER_BIN")
 class BrowserTests(unittest.TestCase):
+    def test_signing_in_and_out_switches_language_with_the_account(self):
+        from playwright.sync_api import expect
+
+        with workspace_page(locale="en-GB") as page:
+            language = page.locator("#ui-language")
+            modal = page.locator("#modal")
+            expect(page.locator("html")).to_have_attribute("lang", "en")
+            expect(language).to_have_value("auto")
+            page.locator("#account").click()
+            modal.get_by_role("button", name="Create an account").click()
+            modal.get_by_label("Username").fill("ExamWriter")
+            modal.get_by_label("Password (at least 8 characters)").fill("example-test-pass")
+            modal.get_by_role("button", name="Create account and sign in").click()
+            expect(page.locator("#account")).to_have_text("ExamWriter")
+            language.select_option("ko")
+            expect(page.locator("html")).to_have_attribute("lang", "ko")
+            page.reload()
+            expect(page.get_by_role("heading", name="시험 정보")).to_be_visible()
+            page.locator("#account").click()
+            modal.get_by_role("button", name="로그아웃").click()
+            expect(page.locator("html")).to_have_attribute("lang", "en")
+            expect(language).to_have_value("auto")
+            page.get_by_label("Exam title", exact=True).fill("Ongoing draft")
+            page.locator("#account").click()
+            modal.get_by_label("Username").fill("ExamWriter")
+            modal.get_by_label("Password", exact=True).fill("example-test-pass")
+            modal.get_by_role("button", name="Sign in", exact=True).click()
+            expect(page.get_by_label("시험지 제목", exact=True)).to_have_value("Ongoing draft")
+            expect(language).to_have_value("ko")
+            language.select_option("auto")
+            expect(page.locator("html")).to_have_attribute("lang", "en")
+            expect(page.get_by_label("Exam title", exact=True)).to_have_value("Ongoing draft")
+
+    def test_responsive_editor_and_language_control_alignment(self):
+        from playwright.sync_api import expect
+
+        with workspace_page(locale="en-US") as page:
+            nav = page.get_by_role("navigation")
+            for lang, style, questions in (("en", "Style", "Question bank"), ("ko", "스타일", "문제은행")):
+                page.locator("#ui-language").select_option(lang)
+                expect(page.locator("html")).to_have_attribute("lang", lang)
+                for tab in (style, questions):
+                    nav.get_by_role("button", name=tab).click()
+                    expect(page.locator("#tab-title")).to_have_text(tab)
+                    for width in (320, 390, 768, 901, 1024, 1440):
+                        with self.subTest(lang=lang, tab=tab, width=width):
+                            page.set_viewport_size({"width": width, "height": 900})
+                            bounds = page.evaluate("""() => {
+                              const rect = s => document.querySelector(s).getBoundingClientRect();
+                              const menu = rect('#ui-language'), rail = rect('.rail-bottom'), pane = rect('.editing');
+                              const outside = [...document.querySelectorAll('.editing :is(input,textarea,select,summary,button)')]
+                                .filter(el => el.checkVisibility() && el.getClientRects().length)
+                                .filter(el => el.getBoundingClientRect().right > pane.right + 1 ||
+                                              el.getBoundingClientRect().left < pane.left - 1);
+                              return [document.documentElement.scrollWidth, menu.left >= rail.left - 1,
+                                      menu.right <= rail.right + 1, outside.map(el => el.outerHTML)];
+                            }""")
+                            self.assertEqual(bounds, [width, True, True, []])
+            first = page.get_by_label("선택지 1", exact=True)
+            first.fill("Edited choice")
+            first.press("Control+a")
+            first.press("Control+b")
+            expect(first).to_have_value("**Edited choice**")
+            page.get_by_role("checkbox", name="1번 선지를 정답으로 표시").check()
+            page.locator("#raw-mode").click()
+            data = json.loads(page.locator("#raw-text").input_value())[0]
+            self.assertEqual(data["choices"][0], "**Edited choice**")
+            self.assertEqual(data["answer"], 1)
+            nav.get_by_role("button", name="스타일", exact=True).click()
+            page.locator("#form-mode").click()
+            page.get_by_label("칼럼 수", exact=True).select_option("1")
+            page.get_by_text("여백과 간격", exact=True).click()
+            page.get_by_label("위", exact=True).fill("23")
+            page.locator("#ui-language").select_option("en")
+            expect(page.get_by_label("Top", exact=True)).to_be_visible()
+            expect(page.get_by_label("Top", exact=True)).to_have_value("23")
+            page.locator("#raw-mode").click()
+            style = json.loads(page.locator("#raw-text").input_value())
+            self.assertEqual(style["layout"]["columns"], 1)
+            self.assertEqual(style["margins_mm"]["top"], 23)
+
     def test_switch_language_preserves_drafts_and_print_language(self):
         from playwright.sync_api import expect
 
@@ -95,6 +176,7 @@ class BrowserTests(unittest.TestCase):
             nav = page.get_by_role("navigation")
             modal = page.locator("#modal")
             nav.get_by_role("button", name="문제은행").click()
+            page.get_by_text("선지 설정", exact=True).click()
             page.get_by_label("선지 배치", exact=True).select_option("two-column")
             page.get_by_text("선지 1 설정", exact=True).click()
             page.get_by_label("선지 ID", exact=True).first.fill("first-option")
@@ -311,6 +393,7 @@ class BrowserTests(unittest.TestCase):
             expect(modal.get_by_role("status")).to_have_text("old-bank.data")
             modal.get_by_role("button", name="불러오기", exact=True).click()
             expect(page.get_by_label("문제", exact=True)).to_have_value("Trial one")
+            page.get_by_text("지문 및 자료", exact=True).click()
             page.get_by_text("본문 블록", exact=True).click()
             page.get_by_label("추가할 블록 종류").select_option("table")
             page.get_by_role("button", name="블록 추가").click()

@@ -20,7 +20,7 @@ Accounts, password hashes, session token hashes, saved projects with their image
 docker volume inspect --format '{{ .Mountpoint }}' exam-genor_workspace
 ```
 
-The browser holds the login token in the HttpOnly cookie `exam_session` for up to seven days. For an HTTPS deployment, terminate TLS at a reverse proxy and set `EXAM_COOKIE_SECURE=1` when starting Compose. The service exposes a readiness endpoint at `/health`.
+The account’s interface language is also stored in SQLite. A signed-out language choice is kept in the separate browser cookie `exam_ui_language`. The browser holds the login token in the HttpOnly cookie `exam_session` for up to seven days. For an HTTPS deployment, terminate TLS at a reverse proxy and set `EXAM_COOKIE_SECURE=1` when starting Compose. The service exposes a readiness endpoint at `/health`.
 
 ## Local development
 

@@ -80,6 +80,8 @@ i svg {
   stroke-linejoin: round;
 }
 .rail {
+  min-width: 0;
+  overflow-y: auto;
   background: var(--rail);
   color: #ecf3ed;
   position: sticky;
@@ -153,9 +155,10 @@ i svg {
   border-radius: 6px;
 }
 #ui-language {
-  justify-self: start;
+  width: 100%;
+  max-width: 100%;
   appearance: auto;
-  margin: 4px 8px;
+  margin: 0;
   padding: 5px 8px;
   border: 1px solid #557165;
   border-radius: 6px;
@@ -167,8 +170,20 @@ i svg {
 .rail-bottom {
   margin-top: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
   border-top: 1px solid #3c5c4e;
   padding-top: 12px;
+}
+.rail-bottom button {
+  min-width: 0;
+}
+.rail-bottom button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .workspace {
   min-width: 0;
@@ -267,6 +282,14 @@ main {
 .preview-pane {
   min-width: 0;
 }
+.editing {
+  container-type: inline-size;
+}
+.editor-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
 .pane-heading,
 .modal-heading {
   width: 100%;
@@ -354,6 +377,10 @@ h3 {
   gap: 7px;
   min-width: 0;
   align-content: start;
+}
+.fields > .field {
+  grid-template-rows: 1fr auto;
+  align-content: stretch;
 }
 .field > span,
 .field-label {
@@ -624,8 +651,50 @@ details.editor-box {
   display: grid;
   gap: 14px;
 }
-#style-template-tools {
-  margin-bottom: 12px;
+#style-templates {
+  font-size: 0.82rem;
+  padding: 6px 8px;
+}
+.style-options,
+.style-group,
+.choice-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.style-options > details {
+  background: white;
+  border-radius: var(--radius);
+  padding: 0;
+}
+.style-options > details > summary {
+  padding: 14px 16px;
+}
+.style-options > details > .section-body {
+  margin: 0;
+  padding: 0 16px 16px;
+  gap: 16px;
+}
+input[type="color"] {
+  height: 40px;
+  padding: 4px;
+}
+.choice-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+.choice-row .check,
+.choice-row > button {
+  min-height: 40px;
+}
+.choice-row textarea {
+  field-sizing: content;
+  max-height: 12rem;
+}
+.choice-list > .btn {
+  justify-self: start;
 }
 dialog {
   width: min(470px, 94vw);
@@ -720,7 +789,40 @@ dialog .modal-heading {
   pointer-events: none;
 }
 .question-picker {
-  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+.question-picker .field {
+  flex: 1 1 200px;
+}
+.question-picker .toolbar {
+  gap: 4px;
+}
+.question-picker .icon-button {
+  padding: 5px;
+  height: 36px;
+}
+#style-templates [data-ui="Templates"] {
+  display: none;
+}
+@container (max-width: 460px) {
+  #style-templates [data-ui="My style templates"] {
+    display: none;
+  }
+  #style-templates [data-ui="Templates"] {
+    display: inline;
+  }
+}
+@container (max-width: 345px) {
+  #editor[data-tab="style"] .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #editor[data-tab="questions"] .panel > .fields {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
 }
 @media (min-width: 1500px) {
   .rail {
@@ -818,13 +920,19 @@ dialog .modal-heading {
   }
   .rail-bottom {
     margin: 0;
-    display: flex;
+    display: grid;
+    grid-template-columns: auto auto minmax(0, auto);
+    align-items: center;
     padding: 0;
     border: 0;
   }
   .rail-bottom button {
     padding: 5px 7px;
     font-size: 0.82rem;
+  }
+  #ui-language {
+    width: auto;
+    justify-self: start;
   }
   .topbar {
     min-height: 58px;
@@ -834,6 +942,32 @@ dialog .modal-heading {
   }
   #project-title {
     max-width: 25vw;
+  }
+}
+@media (max-width: 560px) {
+  .rail nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rail nav button,
+  .rail nav button.split {
+    justify-content: center;
+    white-space: normal;
+    padding: 6px 2px;
+  }
+  .rail-bottom {
+    width: 100%;
+    grid-template-columns: max-content auto minmax(0, 1fr);
+  }
+  .rail-bottom button {
+    padding-inline: 4px;
+  }
+  .rail-bottom button i {
+    display: none;
+  }
+  .rail-bottom #account {
+    justify-self: end;
+    max-width: min(100%, 24vw);
   }
 }
 @media (max-width: 700px) {
@@ -971,6 +1105,19 @@ select {
 .rich-heading .segments button {
   padding: 2px 6px;
   font-size: 0.73rem;
+}
+.compact-tools {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.compact:focus-within .compact-tools {
+  display: flex;
+}
+.compact-tools .segments button {
+  font-size: 0.75rem;
+  padding: 2px 5px;
 }
 .inline-row > .rich-field {
   flex: 1;

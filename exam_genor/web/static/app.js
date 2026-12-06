@@ -11,6 +11,7 @@ let project,
   rawChanged = false,
   index = 0;
 let account = null,
+  languagePreference = null,
   projectId = null,
   revision = null,
   dirty = false,
@@ -70,11 +71,9 @@ async function api(path, method = "GET", data, signal) {
     method,
     credentials: "same-origin",
     signal,
-    headers: { "X-Exam-Language": document.documentElement.lang },
   };
   if (method !== "GET") {
     options.headers = {
-      ...options.headers,
       "Content-Type": "application/json",
       "X-Exam-Editor": "1",
     };
@@ -95,8 +94,7 @@ async function api(path, method = "GET", data, signal) {
       response.status === 401 &&
       (path.startsWith("projects") || path.startsWith("style-templates"))
     ) {
-      account = null;
-      if (project) updateHeader();
+      applySession(await (await api("session")).json());
     }
     throw error;
   }
@@ -420,9 +418,9 @@ function authDialog(after, register = false) {
         t("Sign out"),
         action(async () => {
           if (!mayLeave()) return;
-          await api("auth/logout", "POST", {});
-          account = null;
+          const session = await (await api("auth/logout", "POST", {})).json();
           modal.close();
+          applySession(session);
           replaceProject(structuredClone(sample));
           note(t("Signed out."));
         }),
@@ -474,9 +472,8 @@ function authDialog(after, register = false) {
             password: pass.value,
           })
         ).json();
-        account = result.user;
         modal.close();
-        updateHeader();
+        applySession(result);
         if (after) await after();
         else note(t("Signed in."));
       } finally {
@@ -920,49 +917,56 @@ function generate() {
   );
   showDialog(t("Generate exam"), fields(...outputFields(ctx())), go);
 }
+function applyLanguage({ language, preference }) {
+  languagePreference = preference;
+  $("ui-language").value = preference ?? "auto";
+  if (document.documentElement.lang === language) return;
+  const editor = $("editor");
+  const rawInput = $("raw-text");
+  const hadRawChanges = rawChanged;
+  const drafts = new Map(
+    [...editor.querySelectorAll("[data-draft]")].map((node) => [
+      node.dataset.draft,
+      node.value,
+    ]),
+  );
+  const open = Array.from(
+    editor.querySelectorAll("details"),
+    (node) => node.open,
+  );
+  const styled = Array.from(
+    editor.querySelectorAll("exam-rich-input"),
+    (node) => node.view?.selection(),
+  );
+  setLanguage(language);
+  if (!project) return;
+  buildNav();
+  draw();
+  if (raw && rawInput) {
+    const input = $("raw-text");
+    input.value = rawInput.value;
+    input.setSelectionRange(rawInput.selectionStart, rawInput.selectionEnd);
+    rawChanged = hadRawChanges;
+  }
+  for (const input of editor.querySelectorAll("[data-draft]"))
+    input.value = drafts.get(input.dataset.draft) ?? "";
+  editor.querySelectorAll("details").forEach((node, i) => {
+    node.open = open[i] ?? false;
+  });
+  editor.querySelectorAll("exam-rich-input").forEach((node, i) => {
+    if (styled[i]) node.restoreStyled(styled[i]);
+  });
+  $("notice").hidden = true;
+  updateZoomControls();
+  schedulePreview(0);
+}
+function applySession(session) {
+  account = session.user;
+  applyLanguage(session);
+  if (project) updateHeader();
+}
 async function init() {
   const language = $("ui-language");
-  language.value = document.documentElement.lang;
-  language.addEventListener("change", () => {
-    const editor = $("editor");
-    const rawInput = $("raw-text");
-    const hadRawChanges = rawChanged;
-    const drafts = new Map(
-      [...editor.querySelectorAll("[data-draft]")].map((node) => [
-        node.dataset.draft,
-        node.value,
-      ]),
-    );
-    const open = Array.from(
-      editor.querySelectorAll("details"),
-      (node) => node.open,
-    );
-    const styled = Array.from(
-      editor.querySelectorAll("exam-rich-input"),
-      (node) => node.view?.selection(),
-    );
-    setLanguage(language.value);
-    if (!project) return;
-    buildNav();
-    draw();
-    if (raw && rawInput) {
-      const input = $("raw-text");
-      input.value = rawInput.value;
-      input.setSelectionRange(rawInput.selectionStart, rawInput.selectionEnd);
-      rawChanged = hadRawChanges;
-    }
-    for (const input of editor.querySelectorAll("[data-draft]"))
-      input.value = drafts.get(input.dataset.draft) ?? "";
-    editor.querySelectorAll("details").forEach((node, i) => {
-      node.open = open[i] ?? false;
-    });
-    editor.querySelectorAll("exam-rich-input").forEach((node, i) => {
-      if (styled[i]) node.restoreStyled(styled[i]);
-    });
-    $("notice").hidden = true;
-    updateZoomControls();
-    schedulePreview(0);
-  });
   icons();
   const [start, session] = await Promise.all([
     api("start").then((r) => r.json()),
@@ -970,7 +974,7 @@ async function init() {
   ]);
   sample = start.sample;
   defaults = start.defaults;
-  account = session.user;
+  applySession(session);
   const linkedId = /^#project\/([0-9a-f]{24})$/.exec(location.hash)?.[1];
   let saved;
   if (account && linkedId) {
@@ -982,6 +986,22 @@ async function init() {
   }
   if (saved) replaceProject(saved.project, saved.id, saved.revision);
   else replaceProject(structuredClone(sample));
+  language.disabled = false;
+  language.addEventListener(
+    "change",
+    action(async () => {
+      language.disabled = true;
+      try {
+        const response = await api("preferences/language", "PUT", {
+          language: language.value === "auto" ? null : language.value,
+        });
+        applyLanguage(await response.json());
+      } finally {
+        language.value = languagePreference ?? "auto";
+        language.disabled = false;
+      }
+    }),
+  );
   const handlers = {
     new: newDialog,
     projects,

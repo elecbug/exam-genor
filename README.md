@@ -12,7 +12,7 @@ Start the web editor from the repository root.
 docker compose up --build -d
 ```
 
-Choose **English** or **Korean** in the sidebar. [Open the editor](http://localhost:8800)
+The editor uses your account’s saved language, then your browser’s preferred language. Switch between English and Korean in the sidebar. [Open the editor](http://localhost:8800)
 
 For the command line, use Python 3.10 or later.
 

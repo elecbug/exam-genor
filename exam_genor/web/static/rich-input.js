@@ -242,12 +242,22 @@ export function richField(
     source.focus();
     if (selection) source.setSelectionRange(selection.from, selection.to);
   }
+  const modes = el("div", { class: "segments" }, rawButton, styleButton);
+  if (compact) {
+    root.append(
+      source,
+      host,
+      el("div", { class: "compact-tools" }, modes, actions),
+      error,
+    );
+    return root;
+  }
   root.append(
     el(
       "div",
       { class: "rich-heading" },
-      compact ? null : el("span", { class: "field-label" }, label),
-      el("div", { class: "segments" }, rawButton, styleButton),
+      el("span", { class: "field-label" }, label),
+      modes,
     ),
     actions,
     source,

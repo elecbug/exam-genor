@@ -3,17 +3,25 @@
 import json
 from pathlib import Path
 
-from flask import request
+from flask import g, request
 
 
 KOREAN = json.loads((Path(__file__).parent / "static" / "ko.json").read_text(encoding="utf-8"))
+LANGUAGES = ("ko", "en")
+GUEST_LANGUAGE_COOKIE = "exam_ui_language"
 
 
-def ui_language():
-    value = request.headers.get("X-Exam-Language", request.cookies.get("exam_ui_language"))
-    return "en" if value == "en" else "ko"
+def language_settings(preference):
+    preference = preference if preference in LANGUAGES else None
+    for tag, quality in request.accept_languages:
+        language = tag.lower().split("-")[0]
+        if quality > 0 and language in LANGUAGES:
+            break
+    else:
+        language = "ko"
+    return {"language": preference or language, "preference": preference}
 
 
 def t(key_text, **values):
-    template = KOREAN[key_text] if ui_language() == "ko" else key_text
+    template = KOREAN[key_text] if g.ui["language"] == "ko" else key_text
     return template.format(**values)

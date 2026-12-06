@@ -8,11 +8,6 @@ export function t(message, values = {}) {
 
 export function setLanguage(language) {
   document.documentElement.lang = language === "en" ? "en" : "ko";
-  document.cookie =
-    "exam_ui_language=" +
-    document.documentElement.lang +
-    "; Path=/; Max-Age=31536000; SameSite=Lax" +
-    (location.protocol === "https:" ? "; Secure" : "");
   for (const node of document.querySelectorAll("[data-ui]")) {
     node.textContent = t(node.dataset.ui);
   }
