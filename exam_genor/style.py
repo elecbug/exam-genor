@@ -9,13 +9,16 @@ from .bank import CHOICE_LAYOUTS, ExamError, read_json_object
 NUMBER_STYLES = ("padded", "plain", "parenthesized", "circled", "dotted")
 
 DEFAULT_STYLE = {
-    "layout": {"columns": 2, "choice_layout": "vertical", "candidate_fields_position": "top",
-               "candidate_fields_columns": 2, "question_number_style": "padded",
-               "choice_number_style": "parenthesized"},
+    "layout": {"columns": 2, "column_fill": "balanced", "choice_layout": "vertical",
+               "candidate_fields_position": "top", "candidate_fields_columns": 2,
+               "question_number_style": "padded", "choice_number_style": "parenthesized"},
     "figures": {"width_percent": 100},
     "margins_mm": {"top": 17, "right": 17, "bottom": 19, "left": 17},
     "spacing_mm": {"columns": 10, "questions": 6, "choices": 1.2, "answer_lines": 7},
-    "alignment": {"title": "left", "prompt": "left", "passage": "left", "choices": "left"},
+    "alignment": {"organization": "left", "date": "right", "document_label": "left",
+                  "title": "left", "exam_details": "left", "instructions": "left",
+                  "candidate_fields": "left", "section_title": "left", "prompt": "left",
+                  "passage": "left", "choices": "left", "footer_subject": "left", "page_numbers": "right"},
     "font_size_pt": {"title": 26, "body": 10},
     "show": {
         "title": True, "organization": True, "subject": True, "date": True,
@@ -34,6 +37,9 @@ def _validate_value(group, key, value, location):
     if group == "layout" and key == "candidate_fields_position":
         if value not in ("top", "bottom"):
             raise ExamError(f"{location} must be 'top' or 'bottom'")
+    elif group == "layout" and key == "column_fill":
+        if value not in ("balanced", "left-first"):
+            raise ExamError(f"{location} must be 'balanced' or 'left-first'")
     elif group == "layout" and key == "choice_layout":
         if value not in CHOICE_LAYOUTS:
             raise ExamError(f"{location} must be one of {', '.join(CHOICE_LAYOUTS)}")
@@ -54,7 +60,7 @@ def _validate_value(group, key, value, location):
             raise ExamError(f"{location} must be true or false")
     elif group == "alignment":
         allowed = ("left", "center", "right")
-        if key != "title":
+        if key in ("prompt", "passage", "choices", "instructions"):
             allowed += ("justify",)
         if value not in allowed:
             raise ExamError(f"{location} must be one of {', '.join(allowed)}")

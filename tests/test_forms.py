@@ -56,6 +56,45 @@ class FormTests(unittest.TestCase):
         self.assertGreater(page["Second"][1], page["First"][1])
 
     @unittest.skipUnless(shutil.which("pdftotext"), "requires Poppler")
+    def test_column_fill_uses_height_or_flows_from_the_left(self):
+        questions = [
+            {"prompt": "Charge $Q$?", "choices": ["$I t$", "$I/t$"], "min_height_mm": 45},
+            {"prompt": "RMS voltage $V$?", "choices": [r"$V_m/2$", r"$\frac{V_m}{\sqrt{2}}$"],
+             "min_height_mm": 50},
+            {"prompt": "Connection?", "choices": [r"$\Delta$", "$Y$"], "min_height_mm": 35},
+        ]
+        self.questions(*questions)
+        self.style.write_text("{}")
+        default, = self.words(self.render("default.pdf")[0])
+        self.style.write_text(json.dumps({"layout": {"column_fill": "balanced"}}))
+        balanced, = self.words(self.render("balanced.pdf")[0])
+        self.assertEqual(default, balanced)
+        self.assertLess(balanced["01"][0], balanced["02"][0])
+        self.assertEqual(balanced["02"][0], balanced["03"][0])
+
+        self.style.write_text(json.dumps({"layout": {"column_fill": "left-first"}}))
+        left, = self.words(self.render("left.pdf")[0])
+        self.assertEqual(left["01"][0], left["02"][0])
+        self.assertEqual(left["02"][0], left["03"][0])
+        self.assertLess(left["01"][1], left["02"][1])
+        self.assertLess(left["02"][1], left["03"][1])
+
+        questions[1]["column_break_before"] = True
+        self.questions(*questions)
+        manual, = self.words(self.render("manual.pdf")[0])
+        self.assertEqual(manual, balanced)
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "requires Poppler")
+    def test_left_first_continues_in_the_right_column_then_on_the_next_page(self):
+        self.questions(*({"prompt": f"Question {i}", "min_height_mm": 96} for i in range(1, 6)))
+        self.style.write_text(json.dumps({"layout": {"column_fill": "left-first"}}))
+        first, second = self.words(self.render("overflow.pdf")[0])
+        self.assertEqual(first["01"][0], first["02"][0])
+        self.assertLess(first["02"][0], first["03"][0])
+        self.assertEqual(first["03"][0], first["04"][0])
+        self.assertEqual(second["05"][0], first["01"][0])
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "requires Poppler")
     def test_mixed_columns_wide_passage_and_minimum_height(self):
         self.meta.write_text(json.dumps({
             "sections": {"part": {"columns": 2, "title": "Section"}},

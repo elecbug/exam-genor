@@ -11,7 +11,7 @@ Pass a UTF-8 JSON stylesheet with `--style` for either output format. Include on
   "layout": {"candidate_fields_columns": 3, "question_number_style": "dotted", "choice_number_style": "circled"},
   "margins_mm": {"left": 22},
   "spacing_mm": {"questions": 8},
-  "alignment": {"title": "center"},
+  "alignment": {"title": "center", "page_numbers": "center", "footer_subject": "right"},
   "show": {"date": false, "points": false, "answer_lines": true}
 }
 ```
@@ -25,13 +25,26 @@ exam-genor examples/science.meta.json examples/science.questions.jsonl --style e
 | Group | Settings and defaults | Effect |
 | --- | --- | --- |
 | `layout` | `columns` 2, `candidate_fields_columns` 2, `candidate_fields_position` `"top"` | Choose one or two question columns. Set the number of candidate fields per row independently using a positive integer that fits the page width with 6 mm between columns. Use `"bottom"` to place the fields above the first page’s footer. `choice_layout` defaults to `vertical`. |
+| `layout.column_fill` | `"balanced"` (default), `"left-first"` | In a short two-column section, `"balanced"` chooses a break that brings the two printed heights closest together. `"left-first"` fills the left column before continuing in the right, then repeats on the next page. Either mode respects explicit column breaks. |
 | `figures` | `width_percent` 100 | Default image width as a percentage of the question column. Each image can override it. |
 | `margins_mm` | `top` 17, `right` 17, `bottom` 19, `left` 17 | A4 page margins in millimeters. The bottom margin includes the footer. |
 | `spacing_mm` | `columns` 10, `questions` 6, `choices` 1.2, `answer_lines` 7 | Gutter between columns, gap between questions, gap between choices and height of each ruled answer row, in millimeters. |
-| `alignment` | `title`, `prompt`, `passage`, `choices` all default to `"left"` | Each accepts `"left"`, `"center"` or `"right"`. Prompt, passage and choice text also accept `"justify"`. |
+| `alignment` | `date` and `page_numbers` default to `"right"`. Other fields default to `"left"`. | Choose `"left"`, `"center"` or `"right"` for each field below. Instructions, prompts, passages and choices also accept `"justify"`. |
 | `font_size_pt` | `title` 26, `body` 10 | Point sizes for the title and question text. Body size also applies to passages and choices. |
 | `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 | Six-digit hex color strings for text, accents, secondary labels, rules and the instruction panel. |
 | `show` | Field switches default to `true`, `column_divider` defaults to `false` | Select which fields and rules appear, as listed below. |
+
+## Alignment
+
+| Printed item | Stylesheet keys |
+| --- | --- |
+| Header | `organization`, `date`, `title`, `document_label` (teacher key or student sheet heading) |
+| Exam summary and instructions | `exam_details` aligns the form, subject, question count and duration together. `instructions` aligns text inside the instruction box. |
+| Candidate information | `candidate_fields` positions an incomplete row of writing fields within the text area, at the top or bottom of the page. Full rows already span the width. |
+| Questions | `section_title` aligns section and shared passage headings. `prompt`, `passage` and `choices` align the corresponding question text. |
+| Footer on every page | `footer_subject` and `page_numbers` position the subject and current / total page numbers independently. |
+
+The footer uses the width between the page margins. A centered page number stays at the center when the subject is visible. If both labels request the same position, or a long label would overlap a centered neighbor, they print on separate lines. The same rule applies to the organization and date.
 
 ## Question and choice numbering
 

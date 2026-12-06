@@ -29,6 +29,29 @@ class MarkupTests(unittest.TestCase):
         self.assertEqual(parse("```py\n" + literal + "\n```")["parts"],
                          [{"kind": "code_block", "text": literal}])
 
+    @unittest.skipUnless(shutil.which("pdftohtml"), "PDF font inspection requires pdftohtml")
+    def test_prompts_use_regular_weight_except_for_explicit_bold(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            meta, bank = root / "form.meta.json", root / "form.questions.jsonl"
+            meta.write_text(json.dumps({"title": "Exam", "language": "en"}))
+            bank.write_text("\n".join(json.dumps(q) for q in (
+                {"prompt": "PlainPrompt"},
+                {"prompt": "BeforeMath $x$ AfterMath"},
+                {"prompt": "BeforeMark **ExplicitBold**", "subquestions": [{"prompt": "PlainPart"}]},
+            )))
+            paper, key, _ = generate_exam(meta, bank, root / "bundle", document="bundle")
+            for pdf in (paper, key):
+                with self.subTest(document=pdf.name):
+                    xml = subprocess.check_output(["pdftohtml", "-xml", "-i", "-nomerge", "-stdout", str(pdf)])
+                    page = ElementTree.fromstring(xml)
+                    printed = set(" ".join(page.itertext()).split())
+                    bold = set(" ".join("".join(b.itertext()) for b in page.iter("b")).split())
+                    regular = {"PlainPrompt", "BeforeMath", "AfterMath", "BeforeMark", "PlainPart"}
+                    self.assertTrue(regular <= printed)
+                    self.assertFalse(regular & bold)
+                    self.assertTrue({"01", "ExplicitBold"} <= bold)
+
     @unittest.skipUnless(shutil.which("pdftotext"), "PDF inspection requires pdftotext")
     def test_formatted_exam_key_and_png(self):
         with tempfile.TemporaryDirectory() as temp:

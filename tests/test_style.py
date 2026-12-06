@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+from itertools import product
 from pathlib import Path
 
 from exam_genor import ExamError, generate_exam
@@ -33,6 +34,65 @@ class StyleTests(unittest.TestCase):
                              document=document)
         xml = subprocess.check_output(["pdftotext", "-bbox", str(pdf), "-"])
         return ET.fromstring(xml).findall(".//{*}word")
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF coordinates require pdftotext")
+    def test_independent_header_and_footer_alignment(self):
+        mm = 72 / 25.4
+        anchors = {"left": 25 * mm, "right": (210 - 13) * mm, "center": 111 * mm}
+
+        def check_anchor(words, mode):
+            start = min(float(w.get("xMin")) for w in words)
+            end = max(float(w.get("xMax")) for w in words)
+            position = {"left": start, "center": (start + end) / 2, "right": end}[mode]
+            self.assertAlmostEqual(position, anchors[mode], delta=0.5)
+
+        for first, second in product(anchors, repeat=2):
+            with self.subTest(first=first, second=second):
+                words = self.pdf_words({"margins_mm": {"left": 25, "right": 13}, "alignment": {
+                    "organization": first, "date": second, "footer_subject": first, "page_numbers": second,
+                }})
+                org = next(w for w in words if w.text == "Hanbit")
+                date = next(w for w in words if w.text == "June")
+                footer = [w for w in words if float(w.get("yMin")) > 780]
+                subject = next(w for w in footer if w.text == "Physics")
+                numbers = [w for w in footer if w.text in ("1", "/")]
+                self.assertEqual(len(numbers), 3)
+                for a, b in (([org], [date]), ([subject], numbers)):
+                    check_anchor(a, first)
+                    check_anchor(b, second)
+                    if first == second:
+                        self.assertLess(float(a[0].get("yMax")), float(b[0].get("yMin")))
+                    else:
+                        self.assertAlmostEqual(float(a[0].get("yMin")), float(b[0].get("yMin")), delta=0.1)
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF coordinates require pdftotext")
+    def test_aligned_metadata_with_long_or_hidden_neighbors(self):
+        meta = json.loads(self.meta.read_text())
+        meta.update({"organization": "Institute " * 14 + "Campus", "instructions": "Read carefully. " * 18 + "Finish",
+                     "sections": {"science": {"title": "Measurements"}}})
+        self.meta.write_text(json.dumps(meta))
+        self.bank.write_text(json.dumps({"section": "science", "prompt": "Pick one."}))
+        style = {"show": {"subject": False}, "alignment": {
+            "date": "center", "page_numbers": "center", "exam_details": "right", "instructions": "right",
+            "candidate_fields": "right", "document_label": "right", "section_title": "right",
+        }}
+        for document in ("exam", "answer-key", "answer-sheet"):
+            with self.subTest(document=document):
+                words = {w.text: w for w in self.pdf_words(style, document)}
+                self.assertGreater(float(words["June"].get("yMin")), float(words["Campus"].get("yMax")))
+                for label in ("June", "/"):
+                    mid = (float(words[label].get("xMin")) + float(words[label].get("xMax"))) / 2
+                    self.assertAlmostEqual(mid, 105 * 72 / 25.4, delta=0.5)
+                right_edge = (210 - 17) * 72 / 25.4
+                for label in ("min", "Measurements"):
+                    self.assertAlmostEqual(float(words[label].get("xMax")), right_edge, delta=0.5)
+                if document == "exam":
+                    self.assertAlmostEqual(float(words["Finish"].get("xMax")), right_edge - 3 * 72 / 25.4, delta=0.5)
+                else:
+                    last = "key" if document == "answer-key" else "sheet"
+                    self.assertAlmostEqual(float(words[last].get("xMax")), right_edge, delta=0.5)
+                if document != "answer-key":
+                    self.assertAlmostEqual(float(words["Class"].get("xMin")), float(words["ID"].get("xMin")))
 
     @unittest.skipUnless(shutil.which("pdftotext"), "PDF numbering check requires pdftotext")
     def test_question_number_styles_match_across_documents(self):
@@ -272,9 +332,11 @@ class StyleTests(unittest.TestCase):
         for invalid, field in [
             ({"layout": {"columns": True}}, "layout.columns"),
             ({"layout": {"columns": 3}}, "layout.columns"),
+            ({"layout": {"column_fill": "right-first"}}, "layout.column_fill"),
             ({"show": {"points": 0}}, "show.points"),
             ({"show": {"dates": True}}, "show.dates"),
             ({"alignment": {"title": "diagonal"}}, "alignment.title"),
+            ({"alignment": {"page_numbers": "justify"}}, "alignment.page_numbers"),
             ({"font_size_pt": {"title": 0}}, "font_size_pt.title"),
             ({"colors": {"accent": "blue"}}, "colors.accent"),
             ({"layout": {"candidate_fields_columns": 0}}, "layout.candidate_fields_columns"),

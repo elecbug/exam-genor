@@ -26,11 +26,6 @@
 #let fields = if show-field.candidate_fields and document-kind != "answer-key" { meta.candidate_fields } else { () }
 #let bottom-fields = fields.len() > 0 and style.layout.candidate_fields_position == "bottom"
 #let field-clearance = 4mm
-#let field-grid = grid(columns: (1fr,) * style.layout.candidate_fields_columns, column-gutter: 6mm, row-gutter: 2.5mm,
-  ..fields.map(label => grid(columns: (auto, 1fr), gutter: 2mm, align: bottom,
-    text(size: 9pt, label), line(length: 100%, stroke: 0.6pt + muted),
-  )),
-)
 
 #let aligned(mode, content) = {
   if mode == "justify" {
@@ -39,6 +34,44 @@
   } else if mode == "center" { align(center, content) }
   else if mode == "right" { align(right, content) }
   else { content }
+}
+
+#let field-grid = {
+  let count = style.layout.candidate_fields_columns
+  let width = calc.max(0pt, (body-width - (count - 1) * 6mm) / count)
+  grid(columns: (1fr,), row-gutter: 2.5mm, ..fields.chunks(count).map(row => {
+    aligned(style.alignment.candidate_fields,
+      grid(columns: (width,) * row.len(), column-gutter: 6mm,
+        ..row.map(label => grid(columns: (auto, 1fr), gutter: 2mm, align: bottom,
+          text(size: 9pt, label), line(length: 100%, stroke: 0.6pt + muted)))))
+  }))
+}
+
+// Anchor both labels to the text area. Use separate rows when their requested positions overlap.
+#let info-row(first, first-mode, second, second-mode) = {
+  if first == none { aligned(second-mode, second) }
+  else if second == none { aligned(first-mode, first) }
+  else { layout(size => {
+    let slots = (:)
+    slots.insert(first-mode, first)
+    slots.insert(second-mode, second)
+    let separate = first-mode == second-mode
+    if not separate and "center" in slots {
+      let side = slots.at("left", default: slots.at("right", default: []))
+      separate = measure(slots.center).width + 2 * (measure(side).width + 4mm) > size.width
+    }
+    if separate {
+      grid(columns: (1fr,), row-gutter: 3pt, aligned(first-mode, first), aligned(second-mode, second))
+    } else if "center" in slots {
+      grid(columns: (1fr, auto, 1fr), align: (left, center, right),
+        slots.at("left", default: []), slots.center, slots.at("right", default: []))
+    } else {
+      let half = (size.width - 4mm) / 2
+      let widths = if measure(slots.right).width <= half { (1fr, auto) }
+        else if measure(slots.left).width <= half { (auto, 1fr) } else { (1fr, 1fr) }
+      grid(columns: widths, align: (left, right), column-gutter: 4mm, slots.left, slots.right)
+    }
+  }) }
 }
 
 #let code-block(source) = block(width: 100%, inset: 2mm, radius: 2pt,
@@ -69,7 +102,6 @@
   }
 }
 #let prose(value, limit: column-width) = if type(value) == str { text(value) } else { inline-parts(value.parts, limit) }
-#let prompt-text(value) = text(weight: if type(value) == str { "bold" } else { "regular" }, prose(value))
 
 #let has-title = show-field.title and meta.title != ""
 #set document(title: if type(meta.title) == str { meta.title } else { meta.title.plain }) if has-title
@@ -102,11 +134,10 @@
   footer: if subject != "" or show-field.page_numbers { context [
     #line(length: 100%, stroke: 0.5pt + rule)
     #v(2pt)
-    #grid(columns: (1fr, auto), gutter: 4mm,
-      text(size: 8pt, fill: muted, prose(subject)),
-      if show-field.page_numbers {
-        text(size: 8pt, weight: "bold", counter(page).display("1 / 1", both: true))
-      },
+    #info-row(
+      if subject != "" { text(size: 8pt, fill: muted, prose(subject, limit: body-width)) }, style.alignment.footer_subject,
+      if show-field.page_numbers { text(size: 8pt, weight: "bold", counter(page).display("1 / 1", both: true)) },
+      style.alignment.page_numbers,
     )
   ] },
 )
@@ -130,9 +161,9 @@
   let has-banner = org != "" or date != ""
   let has-details = details.len() > 0 or top-fields
   if has-banner {
-    grid(columns: (1fr, auto), gutter: 4mm,
-      text(size: 9pt, fill: accent, weight: "bold", prose(org)),
-      text(size: 9pt, fill: muted, prose(date)),
+    info-row(
+      if org != "" { text(size: 9pt, fill: accent, weight: "bold", prose(org, limit: body-width)) }, style.alignment.organization,
+      if date != "" { text(size: 9pt, fill: muted, prose(date, limit: body-width)) }, style.alignment.date,
     )
     v(2.5mm)
   }
@@ -140,9 +171,9 @@
     line(length: 100%, stroke: 1.5pt + accent)
     v(3mm)
     if document-kind != "exam" {
-      text(size: 13pt, weight: "bold", fill: accent, if document-kind == "answer-key" {
+      aligned(style.alignment.document_label, text(size: 13pt, weight: "bold", fill: accent, if document-kind == "answer-key" {
         if ko { "교사용 정답·해설" } else { "Teacher answer key" }
-      } else { if ko { "학생용 답안지" } else { "Student answer sheet" } })
+      } else { if ko { "학생용 답안지" } else { "Student answer sheet" } }))
       v(2mm)
     }
     if has-title {
@@ -151,7 +182,7 @@
       v(3mm)
     }
     if details.len() > 0 {
-      text(size: 9pt, fill: muted, details.join("   ·   "))
+      aligned(style.alignment.exam_details, text(size: 9pt, fill: muted, details.join("   ·   ")))
     }
     if top-fields {
       v(2.5mm)
@@ -160,7 +191,7 @@
     if instructions != "" {
       v(3mm)
       block(width: 100%, inset: (x: 3mm, y: 2.4mm), fill: rgb(style.colors.instruction_background),
-        text(size: 9pt, prose(instructions)))
+        aligned(style.alignment.instructions, text(size: 9pt, prose(instructions, limit: body-width - 6mm))))
     }
     v(5mm)
   }
@@ -285,7 +316,8 @@
 
 #let shared-passage(number, q) = {
   let span = if q.passage_end == number { str(number) } else { str(number) + "–" + str(q.passage_end) }
-  text(fill: accent, weight: "bold", "[" + span + "] " + if ko { "공통 자료" } else { "Shared material" })
+  aligned(style.alignment.section_title,
+    text(fill: accent, weight: "bold", "[" + span + "] " + if ko { "공통 자료" } else { "Shared material" }))
   print-parts(parts-for(q.shared_blocks))
   v(3mm)
 }
@@ -294,7 +326,7 @@
   if "shared_blocks" in q and not q.shared_span { shared-passage(number, q) }
   let label = if sub { numbering("(a)", number) } else { question-label(number) }
   aligned(style.alignment.prompt, [
-    #text(size: 1.1em, weight: "bold", fill: accent, label)~#prompt-text(q.prompt)#score(q.points)
+    #text(size: 1.1em, weight: "bold", fill: accent, label)~#prose(q.prompt)#score(q.points)
   ])
   if q.passage != "" {
     v(1.8mm)
@@ -324,7 +356,7 @@
   text(weight: "bold", fill: accent, if sub { numbering("(a)", number) } else { question-label(number) })
   h(2mm)
   if document-kind == "answer-key" {
-    prompt-text(q.prompt)
+    prose(q.prompt)
     score(q.points)
     if q.id != "" { [ #text(size: 8pt, fill: muted, "[" + q.id + "]")] }
     v(1.8mm)
@@ -356,7 +388,6 @@
   let items = entries.map(e => {
     if document-kind == "exam" { question(e.n, e.q, column-width) } else { companion(e.n, e.q) }
   })
-  // Balance a short paper by its printed heights, including wrapped choices.
   let natural = items.map(item => measure(item, width: column-width).height)
   let heights = natural.enumerate().map(pair => calc.max(pair.last(),
     if document-kind == "exam" { entries.at(pair.first()).q.min_height_mm * 1mm } else { 0pt }))
@@ -367,7 +398,9 @@
   }
   let total = heights.sum() + gap * (items.len() - 1)
   let split = none
-  if count == 2 and not entries.any(e => e.force) and items.len() > 1 and total <= 2 * available + gap {
+  // Left-first uses natural overflow. Only balanced layout inserts a break based on measured heights.
+  if (count == 2 and style.layout.column_fill == "balanced" and not entries.any(e => e.force)
+      and items.len() > 1 and total <= 2 * available + gap) {
     let left = 0pt
     let best = none
     for i in range(1, items.len()) {
@@ -418,7 +451,8 @@
     }
     if title != "" or wide-passage {
       [#metadata(1) <column-start>]
-      if title != "" { block(sticky: true, below: 2mm, text(weight: "bold", fill: accent, title)) }
+      if title != "" { block(width: 100%, sticky: true, below: 2mm,
+        aligned(style.alignment.section_title, text(weight: "bold", fill: accent, title))) }
       if wide-passage { shared-passage(i + 1, q) }
     }
     current = count

@@ -54,7 +54,7 @@ While drafting, a question with an empty prompt still prints its number and avai
 | `section`, `subquestions` | String, array | Section ID and lettered parts, described below |
 | `work_space_mm` | Nonnegative number | Additional unruled workspace in millimeters. Also used for written responses on the answer sheet. |
 
-The default paper flows down the left column and then down the right. Short two-column papers balance the columns by the height of the printed questions. Single-column papers flow from top to bottom. Longer papers continue onto additional pages.
+Short two-column papers balance the printed question heights by default. To fill the left column before starting the right, set `"layout": {"column_fill": "left-first"}` in the stylesheet. Single-column papers flow from top to bottom. Longer papers continue onto additional pages.
 
 ## Sections and compound questions
 

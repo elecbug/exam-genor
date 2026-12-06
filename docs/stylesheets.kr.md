@@ -11,7 +11,7 @@ PDF·PNG 모두 `--style`로 UTF-8 JSON 파일을 전달합니다. 바꾸려는 
   "layout": {"candidate_fields_columns": 3, "question_number_style": "dotted", "choice_number_style": "circled"},
   "margins_mm": {"left": 22},
   "spacing_mm": {"questions": 8},
-  "alignment": {"title": "center"},
+  "alignment": {"title": "center", "page_numbers": "center", "footer_subject": "right"},
   "show": {"date": false, "points": false, "answer_lines": true}
 }
 ```
@@ -25,13 +25,26 @@ exam-genor examples/science.meta.json examples/science.questions.jsonl --style e
 | 그룹 | 항목과 기본값 | 효과 |
 | --- | --- | --- |
 | `layout` | `columns` 2, `candidate_fields_columns` 2, `candidate_fields_position` `"top"` | 문제 본문은 1단 또는 2단입니다. 수험자 정보는 열 사이 간격 6mm가 용지 너비에 들어가는 범위에서 양의 정수로 한 줄의 칸 수를 따로 지정합니다. `"bottom"`으로 첫 페이지 꼬리말 위에 배치합니다. 기본 `choice_layout`은 `vertical`입니다. |
+| `layout.column_fill` | `"balanced"`(기본값), `"left-first"` | 짧은 2단 영역에서 높이 우선(`"balanced"`)은 두 단의 인쇄 높이 차이가 가장 작은 위치에서 단을 나눕니다. 왼쪽 우선(`"left-first"`)은 왼쪽 단을 채운 뒤 오른쪽 단으로 넘어가며, 다음 페이지에서도 같은 순서로 채웁니다. 두 방식 모두 문항에 지정한 단 나누기를 따릅니다. |
 | `figures` | `width_percent` 100 | 단 너비에 대한 기본 이미지 너비(%). 그림별 너비로 덮어쓸 수 있습니다. |
 | `margins_mm` | `top` 17, `right` 17, `bottom` 19, `left` 17 | A4 여백(mm). 아래 여백은 꼬리말을 포함합니다. |
 | `spacing_mm` | `columns` 10, `questions` 6, `choices` 1.2, `answer_lines` 7 | 단 사이, 문항 사이, 선지 행 사이 간격과 답안 줄 높이(mm) |
-| `alignment` | `title`, `prompt`, `passage`, `choices` 모두 `"left"` | `"left"`, `"center"`, `"right"`와 제목 이외의 `"justify"` 정렬 |
+| `alignment` | `date`와 `page_numbers`는 기본 `"right"`, 나머지는 기본 `"left"` | 아래 각 항목을 `"left"`, `"center"`, `"right"`로 정렬합니다. 안내문·문제·지문·선지에는 `"justify"`도 쓸 수 있습니다. |
 | `font_size_pt` | `title` 26, `body` 10 | 제목과 본문 크기(pt). 본문 크기는 지문과 선지에도 적용됩니다. |
 | `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 | 본문, 강조, 보조 글자, 구분선과 안내문 배경 색상(6자리 16진수) |
 | `show` | `column_divider` 기본 `false`, 나머지 기본 `true` | 아래 표의 항목별 표시 여부 |
+
+## 정렬
+
+| 출력 항목 | 스타일시트 키 |
+| --- | --- |
+| 머리말 | `organization` 기관명, `date` 날짜, `title` 시험지 제목, `document_label` 교사용 정답지·학생용 답안지 표제 |
+| 시험 정보 요약과 안내문 | `exam_details`는 시험지 유형·과목·문항 수·시험 시간으로 구성된 요약 줄을 정렬합니다. `instructions`는 안내 상자 안의 글을 정렬합니다. |
+| 수험자 정보 | `candidate_fields`는 페이지 위·아래에서 마지막 행의 수험자 칸이 일부만 채워졌을 때 그 행의 위치를 정합니다. 칸이 모두 채워진 행은 본문 너비 전체를 사용합니다. |
+| 문항 | `section_title`은 영역 제목과 공통 지문 제목을 정렬합니다. `prompt`, `passage`, `choices`는 각각 문제 본문, 지문, 선지를 정렬합니다. |
+| 각 페이지의 꼬리말 | `footer_subject`는 과목명, `page_numbers`는 현재 / 전체 페이지 번호를 독립적으로 정렬합니다. |
+
+꼬리말은 좌우 여백 사이의 너비를 기준으로 정렬합니다. 페이지 번호를 가운데로 지정하면 과목명을 함께 출력해도 중앙에 놓입니다. 두 항목이 같은 위치를 사용하거나 긴 글이 중앙의 항목과 겹칠 때는 줄을 나눕니다. 기관명과 날짜에도 같은 규칙이 적용됩니다.
 
 ## 문제와 선지 번호 스타일
 

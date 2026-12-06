@@ -42,6 +42,7 @@ const styleLabels = () => ({
   choice_number_style: t("Choice numbering"),
   layout: t("Page layout"),
   columns: t("Columns"),
+  column_fill: t("Column fill"),
   candidate_fields_position: t("Candidate field position"),
   candidate_fields_columns: t("Candidate field columns"),
   margins_mm: t("Margins (mm)"),
@@ -63,6 +64,10 @@ const styleLabels = () => ({
   rule: t("Rules"),
   instruction_background: t("Instruction background"),
   alignment: t("Alignment"),
+  document_label: t("Document label"),
+  exam_details: t("Exam summary"),
+  section_title: t("Section and passage headings"),
+  footer_subject: t("Footer subject"),
   prompt: t("Prompt"),
   passage: t("Passage"),
   figures: t("Figures"),
@@ -979,16 +984,22 @@ function stylesForm(c) {
         assign(c.p.style[group] ?? (c.p.style[group] = {}), k, v);
         c.touch();
       };
-      const label =
-        group === "spacing_mm" && k === "columns"
-          ? t("Column gutter")
-          : (labels[k] ?? k);
+      let label = labels[k] ?? k;
+      if (group === "spacing_mm" && k === "columns") label = t("Column gutter");
+      if (group === "alignment" && k === "candidate_fields") label = t("Candidate field rows");
       if (typeof base === "boolean") return check(label, val, set);
       if (group === "layout" && k === "columns")
         return field(label, String(val), (v) => set(Number(v)), {
           choices: [
             ["1", t("One column")],
             ["2", t("Two-column layout")],
+          ],
+        });
+      if (k === "column_fill")
+        return field(label, val, set, {
+          choices: [
+            ["balanced", t("Balance heights")],
+            ["left-first", t("Fill left column first")],
           ],
         });
       if (k === "choice_layout")
@@ -1018,7 +1029,9 @@ function stylesForm(c) {
             ["left", t("Left")],
             ["center", t("Center")],
             ["right", t("Right")],
-            ...(k === "title" ? [] : [["justify", t("Justify")]]),
+            ...(["prompt", "passage", "choices", "instructions"].includes(k)
+              ? [["justify", t("Justify")]]
+              : []),
           ],
         });
       return field(
@@ -1029,12 +1042,12 @@ function stylesForm(c) {
       );
     });
   }
-  function groupFields(group) {
+  function groupFields(group, keys, title = labels[group]) {
     return el(
       "div",
       { class: "style-group" },
-      heading(labels[group]),
-      fields(...controls(group)),
+      heading(title),
+      fields(...controls(group, keys)),
     );
   }
   return [
@@ -1043,6 +1056,7 @@ function stylesForm(c) {
       fields(
         ...controls("layout", [
           "columns",
+          "column_fill",
           "choice_layout",
           "candidate_fields_position",
           "candidate_fields_columns",
@@ -1064,7 +1078,11 @@ function stylesForm(c) {
       section(
         t("Typography and alignment"),
         groupFields("font_size_pt"),
-        groupFields("alignment"),
+        groupFields("alignment", ["page_numbers", "footer_subject"], t("Footer alignment")),
+        groupFields("alignment", [
+          "organization", "date", "document_label", "title", "exam_details", "instructions", "candidate_fields",
+        ], t("Header and candidate field alignment")),
+        groupFields("alignment", ["section_title", "prompt", "passage", "choices"], t("Question alignment")),
       ),
       section(labels.colors, fields(...controls("colors"))),
     ),
