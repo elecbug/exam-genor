@@ -14,7 +14,7 @@ DEFAULT_STYLE = {
                "question_number_style": "padded", "choice_number_style": "parenthesized"},
     "figures": {"width_percent": 100},
     "margins_mm": {"top": 17, "right": 17, "bottom": 19, "left": 17},
-    "spacing_mm": {"columns": 10, "questions": 6, "choices": 1.2, "answer_lines": 7},
+    "spacing_mm": {"columns": 10, "questions": 6, "choices": 1.2, "answer_lines": 7, "work_space": 0},
     "alignment": {"organization": "left", "date": "right", "document_label": "left",
                   "title": "left", "exam_details": "left", "instructions": "left",
                   "candidate_fields": "left", "section_title": "left", "prompt": "left",

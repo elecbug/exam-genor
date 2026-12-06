@@ -17,6 +17,8 @@ Set **Exam details → Print language** to change labels on the printed paper. S
 
 In **Style → Typography and alignment → Footer alignment**, set **Page numbers** and **Footer subject** independently. Use **Header and candidate fields** for the exam summary, instructions and candidate field rows, and **Question alignment** for headings and question text.
 
+Set **Written workspace (mm)** under **Style → Margins and spacing** to reserve unruled space for each written response. In **Question bank**, leave **Workspace source** on **Use stylesheet** or choose **Custom height** and enter **Workspace (mm)** for that question or subquestion. Enter zero to remove the extra space.
+
 ## Selection, preview and download
 
 In **Selection**, choose a range, a random draw or a quota under **Question selection**. **Check selection** shows the resulting question count and score. Under **Exam forms**, choose how many forms to generate and whether to shuffle questions and choices. The web editor uses seed 17 when the seed field is empty.

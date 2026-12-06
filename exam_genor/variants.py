@@ -10,9 +10,15 @@ from math import factorial
 from .bank import ExamError, read_json_object
 
 
-def bank_fingerprint(bank):
+def bank_fingerprint(bank, *, version=2):
     digest = hashlib.sha256()
     for q in bank:
+        if version == 1:
+            # Version 1 normalized an omitted workspace height to zero, including in subquestions.
+            q = dict(q, subquestions=[part.copy() for part in q["subquestions"]])
+            for part in (q, *q["subquestions"]):
+                if part["work_space_mm"] is None:
+                    part["work_space_mm"] = 0
         digest.update(json.dumps(q, sort_keys=True, ensure_ascii=False).encode("utf-8"))
         digest.update(b"\n")
     return digest.hexdigest()
@@ -20,7 +26,7 @@ def bank_fingerprint(bank):
 
 def load_manifest(path):
     plan = read_json_object(path)
-    if plan.get("version") != 1:
+    if plan.get("version") not in (1, 2):
         raise ExamError("manifest version is not supported")
     rows = plan.get("questions")
     form = plan.get("form")
@@ -120,4 +126,5 @@ def make_form(questions, bank_digest, seed, index, *, shuffle_questions, shuffle
                 raise ExamError("manifest splits or reorders a shared passage")
             q["passage_end"] = i + len(group) - 1
     label = manifest["form"] if manifest is not None else chr(ord("A") + index)
-    return ordered, {"version": 1, "form": label, "bank_sha256": bank_digest, "questions": rows}
+    version = manifest["version"] if manifest is not None else 2
+    return ordered, {"version": version, "form": label, "bank_sha256": bank_digest, "questions": rows}

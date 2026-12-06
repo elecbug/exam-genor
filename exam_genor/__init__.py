@@ -42,8 +42,9 @@ def _prepare(metadata_path, bank_path, style_path, figures_dir, destination, sel
     meta = read_metadata(metadata_path)
     style = read_style(style_path)
     bank = read_bank(bank_path, require_prompts=require_prompts)
-    digest = bank_fingerprint(bank) if manifest is not None or record_order else None
+    digest = bank_fingerprint(bank) if record_order else None
     if manifest is not None:
+        digest = bank_fingerprint(bank, version=manifest["version"])
         if manifest.get("bank_sha256") != digest:
             raise ExamError("manifest question bank fingerprint does not match")
         if any(v is not None for v in selection.values()):

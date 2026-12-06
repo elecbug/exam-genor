@@ -10,7 +10,7 @@ PDF·PNG 모두 `--style`로 UTF-8 JSON 파일을 전달합니다. 바꾸려는 
 {
   "layout": {"candidate_fields_columns": 3, "question_number_style": "dotted", "choice_number_style": "circled"},
   "margins_mm": {"left": 22},
-  "spacing_mm": {"questions": 8},
+  "spacing_mm": {"questions": 8, "work_space": 20},
   "alignment": {"title": "center", "page_numbers": "center", "footer_subject": "right"},
   "show": {"date": false, "points": false, "answer_lines": true}
 }
@@ -28,7 +28,7 @@ exam-genor examples/science.meta.json examples/science.questions.jsonl --style e
 | `layout.column_fill` | `"balanced"`(기본값), `"left-first"` | 짧은 2단 영역에서 높이 우선(`"balanced"`)은 두 단의 인쇄 높이 차이가 가장 작은 위치에서 단을 나눕니다. 왼쪽 우선(`"left-first"`)은 왼쪽 단을 채운 뒤 오른쪽 단으로 넘어가며, 다음 페이지에서도 같은 순서로 채웁니다. 두 방식 모두 문항에 지정한 단 나누기를 따릅니다. |
 | `figures` | `width_percent` 100 | 단 너비에 대한 기본 이미지 너비(%). 그림별 너비로 덮어쓸 수 있습니다. |
 | `margins_mm` | `top` 17, `right` 17, `bottom` 19, `left` 17 | A4 여백(mm). 아래 여백은 꼬리말을 포함합니다. |
-| `spacing_mm` | `columns` 10, `questions` 6, `choices` 1.2, `answer_lines` 7 | 단 사이, 문항 사이, 선지 행 사이 간격과 답안 줄 높이(mm) |
+| `spacing_mm` | `columns` 10, `questions` 6, `choices` 1.2, `answer_lines` 7, `work_space` 0 | 단·문항·선지 사이 간격, 답안 줄 높이, 서술형 응답마다 추가할 줄 없는 풀이 공간의 높이(mm) |
 | `alignment` | `date`와 `page_numbers`는 기본 `"right"`, 나머지는 기본 `"left"` | 아래 각 항목을 `"left"`, `"center"`, `"right"`로 정렬합니다. 안내문·문제·지문·선지에는 `"justify"`도 쓸 수 있습니다. |
 | `font_size_pt` | `title` 26, `body` 10 | 제목과 본문 크기(pt). 본문 크기는 지문과 선지에도 적용됩니다. |
 | `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 | 본문, 강조, 보조 글자, 구분선과 안내문 배경 색상(6자리 16진수) |
@@ -79,6 +79,7 @@ exam-genor examples/science.meta.json examples/science.questions.jsonl --style e
 
 | 문항 필드 | 효과 |
 | --- | --- |
+| `work_space_mm` | 시험지와 학생용 답안지에서 서술형 문항과 서술형 소문항은 `spacing_mm.work_space`를 따릅니다. 생략하거나 `null`로 두면 기본 높이를 따르고, 숫자를 입력하면 그 높이로 인쇄합니다. `0`이면 추가 공간을 비웁니다. 객관식 문항과 복합 문항의 상위 제목에는 기본 높이를 자동 적용하지 않습니다. |
 | `choice_layout` | `vertical` 세로, `horizontal` 한 줄, `two-column` 두 열, `auto` 자동. 자동은 현재 너비와 선지 길이를 측정해 한 줄·두 열·세로 중에서 선택합니다. |
 | `page_break_before` | 새 페이지에서 시작합니다. |
 | `column_break_before` | 다음 단에서 시작합니다. 1단에서는 다음 페이지로 이동합니다. |

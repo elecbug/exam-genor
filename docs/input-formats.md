@@ -52,7 +52,7 @@ While drafting, a question with an empty prompt still prints its number and avai
 | `blocks` | Ordered array | Text, math, code, tables and images between the passage/figures and the choices |
 | `page_break_before` | Boolean | Begin this question on a fresh exam page. Ignored for the first selected question. |
 | `section`, `subquestions` | String, array | Section ID and lettered parts, described below |
-| `work_space_mm` | Nonnegative number | Additional unruled workspace in millimeters. Also used for written responses on the answer sheet. |
+| `work_space_mm` | Nonnegative number or `null` | Additional unruled workspace in millimeters. Written responses inherit `spacing_mm.work_space` when omitted or `null`. A number overrides it, including `0`. Applies on the exam and student answer sheet. |
 
 Short two-column papers balance the printed question heights by default. To fill the left column before starting the right, set `"layout": {"column_fill": "left-first"}` in the stylesheet. Single-column papers flow from top to bottom. Longer papers continue onto additional pages.
 

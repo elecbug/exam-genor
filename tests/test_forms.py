@@ -152,6 +152,49 @@ class FormTests(unittest.TestCase):
             self.render("mismatch.pdf", manifest_path=plan)
         self.assertFalse((self.root / "mismatch.pdf").exists())
 
+    @unittest.skipUnless(shutil.which("pdftotext"), "requires Poppler")
+    def test_written_workspace_inheritance_and_overrides_in_print(self):
+        records = [
+            {"prompt": "Pick", "choices": ["yes", "no"]},
+            {"prompt": "Group", "subquestions": [{"prompt": "ChoicePart", "choices": ["yes"]},
+                                                 {"prompt": "WrittenPart", "answer_lines": 2}]},
+            {"prompt": "Zero", "work_space_mm": 0}, {"prompt": "Custom", "work_space_mm": 12.5},
+            {"prompt": "Inherit", "work_space_mm": None}, {"prompt": "End"},
+        ]
+        # Compare printed positions to the same paper with all additional workspace set to zero.
+        self.questions(*(dict(r, work_space_mm=0) for r in records))
+        baseline = [self.words(path)[0] for path in self.render("baseline", document="bundle")]
+        self.questions(*records)
+        for height in (0, 11.5):
+            self.style.write_text(json.dumps({"layout": {"columns": 1}, "spacing_mm": {"work_space": height}}))
+            output = self.render(f"workspace-{height}", document="bundle")
+            expected = {"01": 0, "02": 0, "(a)": 0, "(b)": 0, "03": height, "04": height,
+                        "05": height + 12.5, "06": 2 * height + 12.5}
+            for path, original in zip(output, baseline):
+                with self.subTest(height=height, document=path.name):
+                    page, = self.words(path)
+                    for label, mm in expected.items():
+                        shift = (page[label][1] - original[label][1]) * 25.4 / 72
+                        self.assertAlmostEqual(shift, 0 if path.stem == "answer-key" else mm, delta=0.1)
+
+    def test_workspace_override_preserves_old_manifests_and_distinguishes_new_ones(self):
+        parts = [{"prompt": "Child"}, {"prompt": "Other", "work_space_mm": 2}]
+        self.questions({"prompt": "Parent", "subquestions": parts})
+        self.render("forms", forms=1)
+        current = self.root / "forms" / "A" / "form.manifest.json"
+        plan = json.loads(current.read_text())
+        self.assertEqual(plan["version"], 2)
+        legacy = self.root / "old.manifest.json"
+        # Digest of this same bank produced by the version 1 generator.
+        legacy.write_text(json.dumps({
+            **plan, "version": 1, "bank_sha256": "0cfbc486deccf2f572b294feae02c50630064a55a6f2a0ede80fe56424b8cef1",
+        }))
+        self.assertEqual(check_exam(self.meta, self.bank, manifest_path=legacy)["form"], "A")
+        parts[0]["work_space_mm"] = 0
+        self.questions({"prompt": "Parent", "subquestions": parts})
+        with self.assertRaisesRegex(ExamError, "fingerprint"):
+            check_exam(self.meta, self.bank, manifest_path=current)
+
     def test_exact_scores_under_overlapping_quotas(self):
         self.questions(*({"prompt": str(i), "unit": unit, "points": score} for i, (unit, score) in enumerate(
             [("u", 1), ("u", 3), ("v", 2), ("v", 8)])), {"prompt": "unscored"})

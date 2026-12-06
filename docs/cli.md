@@ -72,3 +72,5 @@ exam-genor examples/forms.meta.json examples/forms.questions.jsonl --figures exa
 ```
 
 `--forms N` accepts 1–26. Each lettered directory contains the requested documents and `form.manifest.json` with final bank positions, question IDs and choice IDs (including subquestions). Replay reads those orders directly and checks the original question bank fingerprint. Keep the same metadata, stylesheet, figures and fonts for matching print layout. Use `--manifest` without other selection or seed flags.
+
+New manifests use version 2 so the bank fingerprint distinguishes an inherited workspace from an explicit zero. Version 1 manifests can still be replayed.

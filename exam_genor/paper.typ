@@ -322,6 +322,13 @@
   v(3mm)
 }
 
+#let workspace(q) = {
+  let height = if q.work_space_mm != none { q.work_space_mm }
+    else if q.choices.len() == 0 and q.subquestions.len() == 0 { style.spacing_mm.work_space }
+    else { 0 }
+  if height > 0 { v(height * 1mm, weak: false) }
+}
+
 #let question(number, q, width, sub: false) = {
   if "shared_blocks" in q and not q.shared_span { shared-passage(number, q) }
   let label = if sub { numbering("(a)", number) } else { question-label(number) }
@@ -345,7 +352,7 @@
         stroke: (bottom: 0.45pt + rule))[]
     }
   }
-  if q.work_space_mm > 0 { block(width: 100%, height: q.work_space_mm * 1mm, spacing: 0pt)[] }
+  workspace(q)
   for (i, part) in q.subquestions.enumerate() {
     v(2mm)
     question(i + 1, part, width, sub: true)
@@ -370,11 +377,13 @@
     if q.rubric != "" { v(1mm); text(if ko { "채점 기준  " } else { "Rubric  " }); prose(q.rubric) }
   } else if q.choices.len() > 0 {
     for i in range(q.choices.len()) { text(choice-label(i + 1)); h(3mm, weak: true) }
-  } else if q.subquestions.len() == 0 or q.answer_lines > 0 {
-    for _ in range(calc.max(1, q.answer_lines)) {
-      block(width: 100%, height: style.spacing_mm.answer_lines * 1mm, stroke: (bottom: 0.45pt + rule))[]
+  } else {
+    if q.subquestions.len() == 0 or q.answer_lines > 0 {
+      for _ in range(calc.max(1, q.answer_lines)) {
+        block(width: 100%, height: style.spacing_mm.answer_lines * 1mm, stroke: (bottom: 0.45pt + rule))[]
+      }
     }
-    if q.work_space_mm > 0 { block(width: 100%, height: q.work_space_mm * 1mm, spacing: 0pt)[] }
+    workspace(q)
   }
   for (i, child) in q.subquestions.enumerate() { v(2mm); companion(i + 1, child, sub: true) }
 }

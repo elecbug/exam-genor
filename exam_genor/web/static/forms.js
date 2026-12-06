@@ -54,6 +54,7 @@ const styleLabels = () => ({
   questions: t("Questions"),
   choices: t("Choices"),
   answer_lines: t("Answer lines"),
+  work_space: t("Written workspace (mm)"),
   font_size_pt: t("Font size (pt)"),
   body: t("Body text"),
   title: t("Title"),
@@ -524,6 +525,25 @@ function questionsForm(c) {
   if (!q) return [head];
   return [head, questionPanel(c, q)];
 }
+function workspaceFields(c, q) {
+  const base = c.p.style.spacing_mm?.work_space ?? c.defaults.spacing_mm.work_space;
+  const height = valueField(c, q, "work_space_mm", t("Workspace (mm)"), { ...numeric, step: "any" });
+  const input = height.querySelector("input");
+  const source = field(t("Workspace source"), "", (mode) => {
+    assign(q, "work_space_mm", mode === "custom" ? base : null);
+    sync();
+    c.touch();
+  }, { choices: [["style", t("Use stylesheet")], ["custom", t("Custom height")]] });
+  function sync() {
+    const inherited = q.work_space_mm == null;
+    source.querySelector("select").value = inherited ? "style" : "custom";
+    input.value = q.work_space_mm ?? base;
+    input.disabled = inherited;
+  }
+  sync();
+  input.addEventListener("blur", sync);
+  return [source, height];
+}
 function questionPanel(c, q, title) {
   const child = Boolean(title);
   const choice = !!q.choices?.length,
@@ -545,6 +565,7 @@ function questionPanel(c, q, title) {
     if (a.length) q.answer = a.length === 1 ? a[0] : a;
     else delete q.answer;
   }
+  const written = !choice && !q.subquestions?.length;
   const choiceSettings = [];
   const choiceRows = (q.choices ?? []).map((value, n) => {
     const label = t("Choice {n}", { n: n + 1 });
@@ -685,6 +706,7 @@ function questionPanel(c, q, title) {
         },
       ),
       valueField(c, q, "points", t("Points"), numeric),
+      ...(written ? workspaceFields(c, q) : []),
     ),
     el(
       "div",
@@ -754,7 +776,7 @@ function questionPanel(c, q, title) {
               t("Minimum height (mm)"),
               numeric,
             ),
-        valueField(c, q, "work_space_mm", t("Workspace (mm)"), numeric),
+        written ? null : valueField(c, q, "work_space_mm", t("Workspace (mm)"), { ...numeric, step: "any" }),
       ),
       ...(child
         ? []
@@ -1137,7 +1159,7 @@ function selectionForm(c) {
       if (!file.files.length) return;
       try {
         const manifest = JSON.parse(await file.files[0].text());
-        if (manifest?.version !== 1 || !Array.isArray(manifest.questions))
+        if (![1, 2].includes(manifest?.version) || !Array.isArray(manifest.questions))
           throw Error();
         mutate(c, () => {
           s.manifest = manifest;

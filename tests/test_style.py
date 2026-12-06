@@ -346,6 +346,7 @@ class StyleTests(unittest.TestCase):
             ({"layout": {"candidate_fields_columns": True}}, "layout.candidate_fields_columns"),
             ({"layout": {"candidate_fields_columns": 1000}}, "layout.candidate_fields_columns"),
             ({"spacing_mm": {"questions": -1}}, "spacing_mm.questions"),
+            ({"spacing_mm": {"work_space": -1}}, "spacing_mm.work_space"),
             ({"spacing_mm": {"columns": 200}}, "horizontal margins"),
             ({"margins_mm": {"bottom": 290}}, "top and bottom margins"),
         ]:

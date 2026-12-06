@@ -10,7 +10,7 @@ Pass a UTF-8 JSON stylesheet with `--style` for either output format. Include on
 {
   "layout": {"candidate_fields_columns": 3, "question_number_style": "dotted", "choice_number_style": "circled"},
   "margins_mm": {"left": 22},
-  "spacing_mm": {"questions": 8},
+  "spacing_mm": {"questions": 8, "work_space": 20},
   "alignment": {"title": "center", "page_numbers": "center", "footer_subject": "right"},
   "show": {"date": false, "points": false, "answer_lines": true}
 }
@@ -28,7 +28,7 @@ exam-genor examples/science.meta.json examples/science.questions.jsonl --style e
 | `layout.column_fill` | `"balanced"` (default), `"left-first"` | In a short two-column section, `"balanced"` chooses a break that brings the two printed heights closest together. `"left-first"` fills the left column before continuing in the right, then repeats on the next page. Either mode respects explicit column breaks. |
 | `figures` | `width_percent` 100 | Default image width as a percentage of the question column. Each image can override it. |
 | `margins_mm` | `top` 17, `right` 17, `bottom` 19, `left` 17 | A4 page margins in millimeters. The bottom margin includes the footer. |
-| `spacing_mm` | `columns` 10, `questions` 6, `choices` 1.2, `answer_lines` 7 | Gutter between columns, gap between questions, gap between choices and height of each ruled answer row, in millimeters. |
+| `spacing_mm` | `columns` 10, `questions` 6, `choices` 1.2, `answer_lines` 7, `work_space` 0 | Column, question and choice gaps, height of each answer line, and additional unruled space per written response, in millimeters. |
 | `alignment` | `date` and `page_numbers` default to `"right"`. Other fields default to `"left"`. | Choose `"left"`, `"center"` or `"right"` for each field below. Instructions, prompts, passages and choices also accept `"justify"`. |
 | `font_size_pt` | `title` 26, `body` 10 | Point sizes for the title and question text. Body size also applies to passages and choices. |
 | `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 | Six-digit hex color strings for text, accents, secondary labels, rules and the instruction panel. |
@@ -79,6 +79,7 @@ Hidden fields and answer lines release their space. When every field in a header
 
 | Field | Behavior |
 | --- | --- |
+| `work_space_mm` | Written questions and written subquestions inherit `spacing_mm.work_space` on the exam and student answer sheet. Omit the field or use `null` to inherit, set a number to override, or use `0` for no extra space. Multiple-choice items and compound question headings receive no automatic workspace. |
 | `choice_layout` | Overrides `layout.choice_layout`. `vertical` prints one choice per row, `horizontal` uses one row, `two-column` uses two cells per row. `auto` measures text against the available width and chooses a row, two columns or a vertical list. |
 | `page_break_before` | Start on a new page. |
 | `column_break_before` | Start in the next column, or on the next page in single-column flow. |

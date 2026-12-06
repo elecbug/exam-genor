@@ -190,7 +190,8 @@ def _question(record, require_prompts, *, child=False):
         "type": _text(record, "type") or ("choice" if choices else "written"),
         "answer": _answer(record, choices), "choices": choices, "choice_layout": layout,
         "blocks": _blocks(record.get("blocks", [])), "figures": _figures(record),
-        "work_space_mm": _length(record, "work_space_mm"), "min_height_mm": _length(record, "min_height_mm"),
+        "work_space_mm": _length(record, "work_space_mm") if record.get("work_space_mm") is not None else None,
+        "min_height_mm": _length(record, "min_height_mm"),
         "prompt": _text(record, "prompt", required=require_prompts), "points": points, "subquestions": parts,
         "answer_lines": _integer(record.get("answer_lines", 0), "answer_lines", 0),
     }

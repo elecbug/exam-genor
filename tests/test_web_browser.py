@@ -220,6 +220,32 @@ class BrowserTests(unittest.TestCase):
             self.assertEqual(style["alignment"]["page_numbers"], "center")
             self.assertEqual(style["alignment"]["footer_subject"], "right")
 
+    def test_written_workspace_switches_between_stylesheet_and_custom_height(self):
+        from playwright.sync_api import expect
+
+        with workspace_page(locale="en-US") as page:
+            nav = page.get_by_role("navigation")
+            nav.get_by_role("button", name="Style", exact=True).click()
+            page.get_by_text("Margins and spacing", exact=True).click()
+            page.get_by_label("Written workspace (mm)", exact=True).fill("18.5")
+            nav.get_by_role("button", name="Question bank").click()
+            page.get_by_role("button", name="Add question", exact=True).click()
+            height = page.get_by_label("Workspace (mm)", exact=True)
+            mode = page.get_by_label("Workspace source", exact=True)
+            expect(height).to_be_disabled()
+            expect(height).to_have_value("18.5")
+            mode.select_option("custom")
+            height.fill("0")
+            page.locator("#raw-mode").click()
+            self.assertEqual(json.loads(page.locator("#raw-text").input_value())[1]["work_space_mm"], 0)
+            page.locator("#form-mode").click()
+            expect(mode).to_have_value("custom")
+            mode.select_option("style")
+            expect(height).to_be_disabled()
+            expect(height).to_have_value("18.5")
+            page.locator("#raw-mode").click()
+            self.assertNotIn("work_space_mm", json.loads(page.locator("#raw-text").input_value())[1])
+
     def test_switch_language_preserves_drafts_and_print_language(self):
         from playwright.sync_api import expect
 
