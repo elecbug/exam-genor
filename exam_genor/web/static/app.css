@@ -65,6 +65,7 @@ i,
 }
 button {
   justify-content: center;
+  white-space: nowrap;
   gap: 7px;
   font-size: 0.89rem;
   font-weight: 600;
@@ -388,8 +389,14 @@ h3 {
 .checks {
   grid-template-columns: repeat(
     auto-fit,
-    minmax(min(100%, max(40%, 11rem)), 1fr)
+    minmax(min(100%, max(40%, var(--field-min-width, 11rem))), 1fr)
   );
+}
+.fields:lang(en) {
+  --field-min-width: 13.5rem;
+}
+.fields:lang(en) > .check {
+  grid-column: 1 / -1;
 }
 .field {
   display: grid;
@@ -506,13 +513,14 @@ textarea {
 }
 .inline-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
 .inline-row > input,
 .inline-row > .field,
 .inline-row > select {
-  flex: 1;
+  flex: 1 1 8rem;
   min-width: 0;
 }
 .row-actions {
@@ -837,6 +845,12 @@ dialog .modal-heading {
   display: none;
 }
 @container (max-width: 460px) {
+  .nested > .panel {
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+  }
   #style-templates [data-ui="My style templates"] {
     display: none;
   }
@@ -845,7 +859,14 @@ dialog .modal-heading {
   }
 }
 @container (max-width: 345px) {
-  #editor[data-tab="questions"] .panel > .fields {
+  .section-body .editor-box {
+    padding-inline: 0;
+    border-inline: 0;
+  }
+  .section-body .nested {
+    padding-inline: 8px;
+  }
+  #editor[data-tab="questions"]:lang(ko) .panel > .fields {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
 }

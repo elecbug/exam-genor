@@ -36,31 +36,41 @@ def workspace_page(locale="ko-KR"):
 @unittest.skipUnless(os.environ.get("EXAM_BROWSER_BIN") and find_spec("playwright") and find_spec("flask"),
                      "browser integration requires Playwright and EXAM_BROWSER_BIN")
 class BrowserTests(unittest.TestCase):
+    def assert_labels_fit(self, page, selector):
+        problems = page.locator(selector).evaluate_all("""elements => {
+          const failures = [];
+          const canvas = document.createElement('canvas').getContext('2d');
+          for (const el of elements) {
+            if (!el.checkVisibility() || !el.getClientRects().length) continue;
+            const box = el.getBoundingClientRect();
+            const parent = el.closest('nav, dialog, .editing')?.getBoundingClientRect();
+            if (parent && (box.left < parent.left - 1 || box.right > parent.right + 1))
+              failures.push(el.getAttribute('aria-label') || el.textContent);
+            if (el.matches('select')) {
+              const css = getComputedStyle(el);
+              canvas.font = css.font;
+              const text = el.selectedOptions[0].text;
+              const available = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+              if (canvas.measureText(text).width > available + 1) failures.push(text);
+              continue;
+            }
+            const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            while (nodes.nextNode()) {
+              const node = nodes.currentNode;
+              if (!node.textContent.trim()) continue;
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              const lines = [...range.getClientRects()];
+              if (lines.length > 1 || lines.some(r => r.left < box.left - 1 || r.right > box.right + 1))
+                failures.push(node.textContent);
+            }
+          }
+          return failures;
+        }""")
+        self.assertEqual(problems, [])
+
     def test_menu_and_toolbar_labels_fit_on_one_line(self):
         from playwright.sync_api import expect
-
-        def assert_labels_fit(page, selector):
-            problems = page.locator(selector).evaluate_all("""elements => {
-              const failures = [];
-              for (const el of elements) {
-                const box = el.getBoundingClientRect();
-                const nav = el.closest('nav')?.getBoundingClientRect();
-                if (nav && (box.left < nav.left - 1 || box.right > nav.right + 1))
-                  failures.push(el.textContent);
-                const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-                while (nodes.nextNode()) {
-                  const node = nodes.currentNode;
-                  if (!node.textContent.trim()) continue;
-                  const range = document.createRange();
-                  range.selectNodeContents(node);
-                  const lines = [...range.getClientRects()];
-                  if (lines.length > 1 || lines.some(r => r.left < box.left - 1 || r.right > box.right + 1))
-                    failures.push(node.textContent);
-                }
-              }
-              return failures;
-            }""")
-            self.assertEqual(problems, [])
 
         with workspace_page(locale="en-US") as page:
             nav = page.get_by_role("navigation")
@@ -75,11 +85,33 @@ class BrowserTests(unittest.TestCase):
                 for width in (320, 360, 384, 385, 560, 561, 700, 701, 900, 901, 1150, 1151, 1440, 1920):
                     with self.subTest(language=language, width=width):
                         page.set_viewport_size({"width": width, "height": 900})
-                        assert_labels_fit(page, "#nav button, #tab-title, .rail-bottom button, #preview-kind")
+                        self.assert_labels_fit(page, "#nav button, #tab-title, .rail-bottom button, #preview-kind")
                 page.set_viewport_size({"width": 320, "height": 900})
                 page.locator("#import").click()
-                assert_labels_fit(page, "#modal-title")
+                self.assert_labels_fit(page, "#modal-title")
                 page.locator("#close-modal").click()
+
+    def test_english_form_labels_and_selected_options_fit(self):
+        with workspace_page(locale="en-US") as page:
+            nav = page.get_by_role("navigation")
+            for tab in ("Selection", "Style", "Question bank"):
+                nav.get_by_role("button", name=tab).click()
+                if tab == "Selection":
+                    page.get_by_label("Exam forms", exact=True).select_option("2")
+                    page.get_by_label("Document", exact=True).select_option("answer-sheet")
+                if tab == "Question bank":
+                    page.get_by_text("Subquestions", exact=True).click()
+                    page.get_by_role("button", name="Add subquestion", exact=True).click()
+                page.locator("#editor details").evaluate_all("items => items.forEach(el => el.open = true)")
+                for width in (320, 360, 465, 701, 901, 1024, 1151, 1280, 1440):
+                    with self.subTest(tab=tab, width=width):
+                        page.set_viewport_size({"width": width, "height": 900})
+                        self.assert_labels_fit(page, "#editor :is(h3, summary, button, .check, .field > span, "
+                                               ".field-label, select:not([aria-label='Question to edit']))")
+                        self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+            page.set_viewport_size({"width": 465, "height": 900})
+            page.locator("#generate").click()
+            self.assert_labels_fit(page, "#modal :is(button, .field > span, select)")
 
     def test_signing_in_and_out_switches_language_with_the_account(self):
         from playwright.sync_api import expect

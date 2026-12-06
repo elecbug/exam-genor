@@ -1081,7 +1081,7 @@ function stylesForm(c) {
         groupFields("alignment", ["page_numbers", "footer_subject"], t("Footer alignment")),
         groupFields("alignment", [
           "organization", "date", "document_label", "title", "exam_details", "instructions", "candidate_fields",
-        ], t("Header and candidate field alignment")),
+        ], t("Header and candidate fields")),
         groupFields("alignment", ["section_title", "prompt", "passage", "choices"], t("Question alignment")),
       ),
       section(labels.colors, fields(...controls("colors"))),
