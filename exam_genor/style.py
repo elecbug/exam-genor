@@ -6,8 +6,11 @@ import sys
 from .bank import CHOICE_LAYOUTS, ExamError, read_json_object
 
 
+QUESTION_NUMBER_STYLES = ("padded", "plain", "parenthesized", "circled", "dotted")
+
 DEFAULT_STYLE = {
-    "layout": {"columns": 2, "choice_layout": "vertical", "candidate_fields_position": "top"},
+    "layout": {"columns": 2, "choice_layout": "vertical", "candidate_fields_position": "top",
+               "candidate_fields_columns": 2, "question_number_style": "padded"},
     "figures": {"width_percent": 100},
     "margins_mm": {"top": 17, "right": 17, "bottom": 19, "left": 17},
     "spacing_mm": {"columns": 10, "questions": 6, "choices": 1.2, "answer_lines": 7},
@@ -33,6 +36,12 @@ def _validate_value(group, key, value, location):
     elif group == "layout" and key == "choice_layout":
         if value not in CHOICE_LAYOUTS:
             raise ExamError(f"{location} must be one of {', '.join(CHOICE_LAYOUTS)}")
+    elif group == "layout" and key == "question_number_style":
+        if value not in QUESTION_NUMBER_STYLES:
+            raise ExamError(f"{location} must be one of {', '.join(QUESTION_NUMBER_STYLES)}")
+    elif group == "layout" and key == "candidate_fields_columns":
+        if type(value) is not int or value < 1:
+            raise ExamError(f"{location} must be a positive integer")
     elif group == "layout":
         if type(value) is not int or value not in (1, 2):
             raise ExamError(f"{location} must be the integer 1 or 2")
@@ -83,6 +92,9 @@ def resolve_style(overrides, source="style"):
     gutter = style["spacing_mm"]["columns"] if style["layout"]["columns"] == 2 else 0
     if margins["left"] + margins["right"] + gutter >= 210:
         raise ExamError(f"{source}: horizontal margins and active gutters must total less than 210 mm")
+    field_columns = overrides.get("layout", {}).get("candidate_fields_columns")
+    if field_columns and (field_columns - 1) * 6 >= 210 - margins["left"] - margins["right"]:
+        raise ExamError(f"{source}: layout.candidate_fields_columns leaves no room for fields between the 6 mm gutters")
     if margins["top"] + margins["bottom"] >= 297:
         raise ExamError(f"{source}: top and bottom margins must total less than 297 mm")
     return style

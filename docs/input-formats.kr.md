@@ -19,7 +19,7 @@
 }
 ```
 
-`candidate_fields`는 비어 있지 않은 항목 이름의 배열입니다. 첫 페이지에 입력 순서대로 왼쪽부터 한 줄에 두 칸씩 필기선을 표시합니다. 배열을 생략하거나 `[]`로 두면 수험자 칸이 없습니다. 스타일의 `"layout": {"candidate_fields_position": "bottom"}`으로 하단에 배치하고, `"show": {"candidate_fields": false}`로 익명 시험에서 숨길 수 있습니다.
+`candidate_fields`는 비어 있지 않은 항목 이름의 배열입니다. 첫 페이지에 입력 순서대로 왼쪽부터 필기선을 표시하며, 기본은 한 줄에 두 칸입니다. 예를 들어 스타일에 `"layout": {"candidate_fields_position": "bottom", "candidate_fields_columns": 3}`을 지정하면 첫 페이지 하단에 한 줄에 세 칸씩 배치합니다. 배열을 생략하거나 `[]`로 두면 수험자 칸이 없습니다. 익명 시험에서는 `"show": {"candidate_fields": false}`로 숨길 수 있습니다.
 
 `duration_minutes`는 양의 정수입니다. 제목, 기관, 과목, 날짜, 안내문은 문자열입니다. `language`는 `ko`(기본) 또는 `en`이며, `date`는 입력한 표기대로 인쇄합니다.
 

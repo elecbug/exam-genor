@@ -11,9 +11,9 @@ Set **Exam details → Print language** to change labels on the printed paper. S
 ## Edit an exam
 
 1. Open **Exam details** to enter the exam title, candidate fields and sections. Each section can have its own title and column count.
-2. In **Question bank**, enter the prompt, response type, points and answer. For multiple choice, tick each correct choice. Focus a choice to access its formatting tools. Open **Choice settings** for layout and **Choice 1 settings** for an ID, fixed position or content blocks. Use **Passage and materials** for a passage, image or table, and **Subquestions** for a multipart question. **Classification and print settings** controls section assignment, column breaks and full-width questions.
-3. Use **Form** for labeled inputs and checkboxes. Use **JSON** to edit the current section’s source and **Apply JSON** to apply it. Invalid JSON stays editable. Printable text fields have **Source** and **Styled** views of the same Markdown. Both support formatting shortcuts. Click a rendered equation to edit its LaTeX.
-4. In **Style**, **Page layout** provides columns, choice layout, candidate field position and image width. Expand **Visibility**, **Margins and spacing**, **Typography and alignment** or **Colors** for detailed settings.
+2. In **Question bank**, enter the prompt, response type, points and answer. For multiple choice, tick each correct choice. Focus a choice to access its formatting tools. Open **Choice settings** for layout and **Choice 1 settings** for an ID, fixed position or content blocks. Use **Passage and materials** for a passage, image or table, and **Subquestions** for a multipart question. **Classification and layout** controls section assignment, column breaks and full-width questions.
+3. Use **Form** for labeled inputs and checkboxes. Use **JSON** to edit the current section’s source and **Apply JSON** to apply it. Invalid JSON stays editable. Printable text fields have **Source** and **Styled** views of the same Markdown. Focus the text to show its floating formatting toolbar, or use the keyboard shortcuts in either view. Press Escape to dismiss the toolbar. Click a rendered equation to edit its LaTeX.
+4. In **Style → Page layout**, choose **Question numbering** to print labels such as (1), ① or 1. on each question. **Candidate field columns** sets the number of fields per row on the exam and student answer sheet. This section also controls question columns, choice layout, candidate field position and image width. Expand **Visibility**, **Margins and spacing**, **Typography and alignment** or **Colors** for detailed settings.
 
 ## Selection, preview and download
 
@@ -40,6 +40,6 @@ A full project contains the metadata, questions, stylesheet, blueprint, output s
 
 ## Projects and style templates
 
-Choose **Save** and sign in or create an account. Open a saved draft from **My projects**. If two tabs save the same revision, export your current draft before reopening the project.
+Choose **Save** or press Ctrl+S (Command+S on macOS) while editing. If prompted, sign in or create an account to finish saving the current project. Open a saved draft from **My projects**. If two tabs save the same revision, export your current draft before reopening the project.
 
 To reuse a stylesheet, open **Style → My style templates**, enter a name and choose **Save current style**. In another project, select the template and choose **Apply**. Each project gets a copy. Updating or deleting a template affects the account’s template list. [Account storage](deployment.md)

@@ -16,9 +16,13 @@
   box-sizing: border-box;
 }
 body {
+  --rail-min-width: 204px;
   margin: 0;
   display: grid;
-  grid-template-columns: 204px minmax(0, 1fr);
+  grid-template-columns: minmax(var(--rail-min-width), max-content) minmax(
+      0,
+      1fr
+    );
   min-height: 100vh;
 }
 button,
@@ -132,6 +136,9 @@ i svg {
 .rail-bottom button {
   padding: 12px 14px;
   gap: 12px;
+}
+.rail nav button {
+  white-space: nowrap;
 }
 .rail nav button.active {
   background: #365b49;
@@ -287,6 +294,7 @@ main {
 }
 .editor-actions {
   display: flex;
+  margin-inline-start: auto;
   gap: 8px;
   align-items: center;
 }
@@ -297,6 +305,10 @@ main {
   gap: 10px;
   min-height: 40px;
   margin-bottom: 18px;
+}
+.editing > .pane-heading,
+.panel-title {
+  flex-wrap: wrap;
 }
 h1,
 h2,
@@ -369,8 +381,15 @@ h3 {
 }
 .fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 15px 14px;
+}
+/* Allow one or two columns according to the space inside each form group. */
+.fields,
+.checks {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(40%, 11rem)), 1fr)
+  );
 }
 .field {
   display: grid;
@@ -421,7 +440,6 @@ textarea {
 }
 .checks {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .tags {
@@ -551,8 +569,18 @@ details.editor-box {
   border: 1px solid var(--border);
   border-radius: 5px;
 }
+.preview-tools {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.preview-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .preview-zoom {
   display: inline-flex;
+  margin-inline-start: auto;
   align-items: center;
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -817,9 +845,6 @@ dialog .modal-heading {
   }
 }
 @container (max-width: 345px) {
-  #editor[data-tab="style"] .fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
   #editor[data-tab="questions"] .panel > .fields {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
@@ -829,7 +854,7 @@ dialog .modal-heading {
     padding-inline: 20px;
   }
   body {
-    grid-template-columns: 224px minmax(0, 1fr);
+    --rail-min-width: 224px;
   }
   main {
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
@@ -837,7 +862,7 @@ dialog .modal-heading {
 }
 @media (max-width: 1150px) {
   body {
-    grid-template-columns: 167px minmax(0, 1fr);
+    --rail-min-width: 167px;
   }
   .brand {
     font-size: 1.18rem;
@@ -902,7 +927,7 @@ dialog .modal-heading {
     order: 4;
     display: flex;
     width: 100%;
-    overflow-x: auto;
+    flex-wrap: wrap;
     gap: 4px;
   }
   .rail nav button,
@@ -912,7 +937,6 @@ dialog .modal-heading {
     margin: 0;
     border: 0;
     border-radius: 6px;
-    white-space: nowrap;
     gap: 5px;
   }
   .rail .count {
@@ -952,12 +976,13 @@ dialog .modal-heading {
   .rail nav button,
   .rail nav button.split {
     justify-content: center;
-    white-space: normal;
     padding: 6px 2px;
   }
   .rail-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 2px;
     width: 100%;
-    grid-template-columns: max-content auto minmax(0, 1fr);
   }
   .rail-bottom button {
     padding-inline: 4px;
@@ -966,8 +991,16 @@ dialog .modal-heading {
     display: none;
   }
   .rail-bottom #account {
-    justify-self: end;
+    margin-inline-start: auto;
     max-width: min(100%, 24vw);
+  }
+}
+@media (max-width: 24rem) {
+  .rail nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  dialog {
+    padding: 16px;
   }
 }
 @media (max-width: 700px) {
@@ -1049,6 +1082,10 @@ select {
   background-position: right 11px center;
 }
 @media (min-width: 901px) {
+  /* Menu labels and counts set the sidebar width independently of the username. */
+  .rail-bottom {
+    contain: inline-size;
+  }
   #paper-scroll {
     --fit-width: min(
       calc(100cqw - 2 * var(--paper-padding)),
@@ -1057,6 +1094,10 @@ select {
   }
 }
 @media (min-width: 901px) and (max-width: 1150px) {
+  .rail nav button {
+    gap: 8px;
+    padding-inline: 10px;
+  }
   .brand {
     font-size: 1.06rem;
     gap: 7px;
@@ -1082,6 +1123,7 @@ select {
   min-width: 70px;
 }
 .rich-field {
+  position: relative;
   display: grid;
   min-width: 0;
   align-content: start;
@@ -1106,16 +1148,30 @@ select {
   padding: 2px 6px;
   font-size: 0.73rem;
 }
-.compact-tools {
-  display: none;
+.format-palette {
+  position: absolute;
+  inset: 100% auto auto 0;
+  z-index: 2;
+  display: flex;
   align-items: center;
   gap: 4px;
   flex-wrap: wrap;
+  width: max-content;
+  max-width: calc(100vw - 12px);
+  margin: 6px 0 0;
+  padding: 4px;
+  color: inherit;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 3px 12px #193c3224;
 }
-.compact:focus-within .compact-tools {
-  display: flex;
+.format-palette:popover-open {
+  position: fixed;
+  inset: auto;
+  margin: 0;
 }
-.compact-tools .segments button {
+.format-palette .segments button {
   font-size: 0.75rem;
   padding: 2px 5px;
 }
@@ -1129,12 +1185,8 @@ select {
   display: block;
 }
 .rich-tools {
-  order: 1;
   flex-wrap: wrap;
   gap: 2px;
-}
-.rich-field:not(:focus-within):not(.is-styled) .rich-tools {
-  display: none;
 }
 .rich-tools button {
   min-width: 28px;

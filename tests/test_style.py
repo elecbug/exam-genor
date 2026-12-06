@@ -27,11 +27,61 @@ class StyleTests(unittest.TestCase):
                                        for prompt in ("Cedar", "Birch", "Maple", "Oak")),
                              encoding="utf-8")
 
-    def pdf_words(self, style):
+    def pdf_words(self, style, document="exam"):
         self.style.write_text(json.dumps(style), encoding="utf-8")
-        pdf, = generate_exam(self.meta, self.bank, self.root / "paper.pdf", style_path=self.style)
+        pdf, = generate_exam(self.meta, self.bank, self.root / "paper.pdf", style_path=self.style,
+                             document=document)
         xml = subprocess.check_output(["pdftotext", "-bbox", str(pdf), "-"])
         return ET.fromstring(xml).findall(".//{*}word")
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF numbering check requires pdftotext")
+    def test_question_number_styles_match_across_documents(self):
+        for kind, first, last in (("padded", "01", "04"), ("plain", "1", "4"),
+                                  ("parenthesized", "(1)", "(4)"), ("circled", "①", "④"),
+                                  ("dotted", "1.", "4.")):
+            for document in ("exam", "answer-key", "answer-sheet"):
+                with self.subTest(kind=kind, document=document):
+                    style = {"layout": {"question_number_style": kind},
+                             "show": {"page_numbers": False, "question_count": False}}
+                    words = [w.text for w in self.pdf_words(style, document)]
+                    self.assertIn(first, words)
+                    self.assertIn(last, words)
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF numbering check requires pdftotext")
+    def test_circled_question_numbers_past_unicode_range(self):
+        self.bank.write_text("\n".join(json.dumps({"prompt": f"Item{i}", "answer_lines": 0})
+                                      for i in range(1, 101)), encoding="utf-8")
+        words = {w.text: w for w in self.pdf_words({"layout": {"question_number_style": "circled"}})}
+        for marker in ("①", "⑳", "㉑", "㉟", "㊱", "㊿", "51", "100"):
+            self.assertIn(marker, words)
+        for number in ("51", "100"):
+            label, prompt = words[number], words["Item" + number]
+            self.assertLess(float(label.get("xMax")), float(prompt.get("xMin")))
+            self.assertLess(float(label.get("yMax")) - float(label.get("yMin")),
+                            float(prompt.get("yMax")) - float(prompt.get("yMin")))
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF coordinates require pdftotext")
+    def test_candidate_field_columns_and_position_in_print(self):
+        labels = ["Name", "ID", "Class", "Group", "Seat"]
+        meta = json.loads(self.meta.read_text(encoding="utf-8"))
+        self.meta.write_text(json.dumps({**meta, "candidate_fields": labels}), encoding="utf-8")
+        for document, position, columns in (("exam", "top", 1), ("exam", "top", 3),
+                                             ("exam", "bottom", 3), ("answer-sheet", "bottom", 4)):
+            with self.subTest(document=document, position=position, columns=columns):
+                layout = {"columns": 2, "candidate_fields_position": position, "candidate_fields_columns": columns}
+                words = {w.text: w for w in self.pdf_words({"layout": layout}, document)}
+                xs = [float(words[k].get("xMin")) for k in labels]
+                ys = [float(words[k].get("yMin")) for k in labels]
+                self.assertEqual(len(set(xs)), columns)
+                for i in range(1, len(labels)):
+                    if i % columns:
+                        self.assertGreater(xs[i], xs[i - 1])
+                        self.assertAlmostEqual(ys[i], ys[i - 1], delta=0.1)
+                    else:
+                        self.assertAlmostEqual(xs[i], xs[0], delta=0.1)
+                        self.assertGreater(ys[i], ys[i - 1])
+                if position == "bottom":
+                    self.assertGreater(ys[0], 650)
 
     @unittest.skipUnless(shutil.which("pdftotext"), "PDF content check requires pdftotext")
     def test_empty_bank_prints_only_the_configured_form(self):
@@ -204,6 +254,11 @@ class StyleTests(unittest.TestCase):
             ({"alignment": {"title": "diagonal"}}, "alignment.title"),
             ({"font_size_pt": {"title": 0}}, "font_size_pt.title"),
             ({"colors": {"accent": "blue"}}, "colors.accent"),
+            ({"layout": {"candidate_fields_columns": 0}}, "layout.candidate_fields_columns"),
+            ({"layout": {"question_number_style": "oval"}}, "layout.question_number_style"),
+            ({"layout": {"candidate_fields_columns": 1.5}}, "layout.candidate_fields_columns"),
+            ({"layout": {"candidate_fields_columns": True}}, "layout.candidate_fields_columns"),
+            ({"layout": {"candidate_fields_columns": 1000}}, "layout.candidate_fields_columns"),
             ({"spacing_mm": {"questions": -1}}, "spacing_mm.questions"),
             ({"spacing_mm": {"columns": 200}}, "horizontal margins"),
             ({"margins_mm": {"bottom": 290}}, "top and bottom margins"),

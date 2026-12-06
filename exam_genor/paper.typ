@@ -26,7 +26,7 @@
 #let fields = if show-field.candidate_fields and document-kind != "answer-key" { meta.candidate_fields } else { () }
 #let bottom-fields = fields.len() > 0 and style.layout.candidate_fields_position == "bottom"
 #let field-clearance = 4mm
-#let field-grid = grid(columns: (1fr, 1fr), column-gutter: 6mm, row-gutter: 2.5mm,
+#let field-grid = grid(columns: (1fr,) * style.layout.candidate_fields_columns, column-gutter: 6mm, row-gutter: 2.5mm,
   ..fields.map(label => grid(columns: (auto, 1fr), gutter: 2mm, align: bottom,
     text(size: 9pt, label), line(length: 100%, stroke: 0.6pt + muted),
   )),
@@ -216,7 +216,21 @@
 }
 
 #let parts-for(entries) = entries.map(b => (body: rich-content(b), keep: b.keep_with_next, gap: 1.8mm))
-#let question-label(n) = if n < 10 { "0" + str(n) } else { str(n) }
+#let question-patterns = (plain: "1", parenthesized: "(1)", circled: "①", dotted: "1.")
+#let question-label(n) = {
+  let kind = style.layout.question_number_style
+  if kind == "padded" {
+    if n < 10 { "0" + str(n) } else { str(n) }
+  } else if kind == "circled" and n > 50 {
+    // Unicode provides circled decimal characters through 50.
+    let digits = str(n)
+    let radius = 0.2em * digits.len() + 0.06em
+    box(baseline: -0.18em, circle(radius: radius, inset: 0pt, stroke: 0.04em + accent,
+      align(center + horizon, text(size: 0.56em, top-edge: "cap-height", bottom-edge: "baseline", digits))))
+  } else {
+    numbering(question-patterns.at(kind), n)
+  }
+}
 #let score(points) = if show-field.points and points != none {
   let unit = if ko { "점" } else if points == 1 { " pt" } else { " pts" }
   [~#box(text(size: 0.9em, fill: muted, "(" + str(points) + unit + ")"))]

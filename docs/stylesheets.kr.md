@@ -8,6 +8,7 @@ PDF·PNG 모두 `--style`로 UTF-8 JSON 파일을 전달합니다. 바꾸려는 
 
 ```json
 {
+  "layout": {"candidate_fields_columns": 3, "question_number_style": "circled"},
   "margins_mm": {"left": 22},
   "spacing_mm": {"questions": 8},
   "alignment": {"title": "center"},
@@ -23,7 +24,7 @@ exam-genor examples/science.meta.json examples/science.questions.jsonl --style e
 
 | 그룹 | 항목과 기본값 | 효과 |
 | --- | --- | --- |
-| `layout` | `columns` 2, `candidate_fields_position` `"top"` | 1단 또는 2단. 기본 `choice_layout`은 `vertical`입니다. `"bottom"`으로 첫 페이지 수험자 칸을 꼬리말 위에 놓습니다. |
+| `layout` | `columns` 2, `candidate_fields_columns` 2, `candidate_fields_position` `"top"` | 문제 본문은 1단 또는 2단입니다. 수험자 정보는 열 사이 간격 6mm가 용지 너비에 들어가는 범위에서 양의 정수로 한 줄의 칸 수를 따로 지정합니다. `"bottom"`으로 첫 페이지 꼬리말 위에 배치합니다. 기본 `choice_layout`은 `vertical`입니다. |
 | `figures` | `width_percent` 100 | 단 너비에 대한 기본 이미지 너비(%). 그림별 너비로 덮어쓸 수 있습니다. |
 | `margins_mm` | `top` 17, `right` 17, `bottom` 19, `left` 17 | A4 여백(mm). 아래 여백은 꼬리말을 포함합니다. |
 | `spacing_mm` | `columns` 10, `questions` 6, `choices` 1.2, `answer_lines` 7 | 단 사이, 문항 사이, 선지 행 사이 간격과 답안 줄 높이(mm) |
@@ -31,6 +32,18 @@ exam-genor examples/science.meta.json examples/science.questions.jsonl --style e
 | `font_size_pt` | `title` 26, `body` 10 | 제목과 본문 크기(pt). 본문 크기는 지문과 선지에도 적용됩니다. |
 | `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 | 본문, 강조, 보조 글자, 구분선과 안내문 배경 색상(6자리 16진수) |
 | `show` | `column_divider` 기본 `false`, 나머지 기본 `true` | 아래 표의 항목별 표시 여부 |
+
+## 문제 번호 스타일
+
+`layout.question_number_style`로 시험지·교사용 정답지·학생용 답안지에 인쇄할 문제 번호의 모양을 정합니다. 원문자 형식에서 51번부터는 숫자 둘레에 원을 그립니다.
+
+| 값 | 인쇄되는 번호 |
+| --- | --- |
+| `padded` (기본값) | 01, 02, …, 10 |
+| `plain` | 1, 2, …, 10 |
+| `parenthesized` | (1), (2), …, (10) |
+| `circled` | ①, ②, …, ⑩ |
+| `dotted` | 1., 2., …, 10. |
 
 ## 표시 항목
 

@@ -48,7 +48,7 @@
           <button id="export" {{ attr("aria-label", "Export") }}>
             <i data-icon="download"></i>{{ label("Export") }}
           </button>
-          <button id="save" {{ attr("aria-label", "Save") }} class="outline">
+          <button id="save" {{ attr("aria-label", "Save") }} aria-keyshortcuts="Control+S Meta+S" class="outline">
             <i data-icon="save"></i>{{ label("Save") }}
           </button>
           <button id="generate" class="primary">
@@ -91,7 +91,10 @@
           </div>
           <div class="preview-card">
             <div class="preview-tools">
-              <span id="preview-kind" data-ui="Exam">{{ t("Exam") }}</span>
+              <div class="preview-info">
+                <span id="preview-kind" data-ui="Exam">{{ t("Exam") }}</span>
+                <span class="paper-size">A4</span>
+              </div>
               <div class="preview-zoom" role="group" {{ attr("aria-label", "Preview zoom") }}>
                 <button
                   id="zoom-out"
@@ -120,7 +123,6 @@
                   +
                 </button>
               </div>
-              <span class="paper-size">A4</span>
             </div>
             <div class="paper-area" id="paper-area">
               <div

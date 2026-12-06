@@ -36,6 +36,51 @@ def workspace_page(locale="ko-KR"):
 @unittest.skipUnless(os.environ.get("EXAM_BROWSER_BIN") and find_spec("playwright") and find_spec("flask"),
                      "browser integration requires Playwright and EXAM_BROWSER_BIN")
 class BrowserTests(unittest.TestCase):
+    def test_menu_and_toolbar_labels_fit_on_one_line(self):
+        from playwright.sync_api import expect
+
+        def assert_labels_fit(page, selector):
+            problems = page.locator(selector).evaluate_all("""elements => {
+              const failures = [];
+              for (const el of elements) {
+                const box = el.getBoundingClientRect();
+                const nav = el.closest('nav')?.getBoundingClientRect();
+                if (nav && (box.left < nav.left - 1 || box.right > nav.right + 1))
+                  failures.push(el.textContent);
+                const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                while (nodes.nextNode()) {
+                  const node = nodes.currentNode;
+                  if (!node.textContent.trim()) continue;
+                  const range = document.createRange();
+                  range.selectNodeContents(node);
+                  const lines = [...range.getClientRects()];
+                  if (lines.length > 1 || lines.some(r => r.left < box.left - 1 || r.right > box.right + 1))
+                    failures.push(node.textContent);
+                }
+              }
+              return failures;
+            }""")
+            self.assertEqual(problems, [])
+
+        with workspace_page(locale="en-US") as page:
+            nav = page.get_by_role("navigation")
+            nav.get_by_role("button", name="Selection").click()
+            page.get_by_label("Document", exact=True).select_option("answer-sheet")
+            expect(page.locator("#preview-kind")).to_have_text("Student answer sheet")
+            for language, bank in (("en", "Question bank"), ("ko", "문제은행")):
+                page.locator("#ui-language").select_option(language)
+                nav.get_by_role("button", name=bank).click()
+                # Exercise the widest menu item with a five-digit count without rendering a large exam.
+                page.locator('[data-count="questions"]').evaluate("el => el.textContent = '10000'")
+                for width in (320, 360, 384, 385, 560, 561, 700, 701, 900, 901, 1150, 1151, 1440, 1920):
+                    with self.subTest(language=language, width=width):
+                        page.set_viewport_size({"width": width, "height": 900})
+                        assert_labels_fit(page, "#nav button, #tab-title, .rail-bottom button, #preview-kind")
+                page.set_viewport_size({"width": 320, "height": 900})
+                page.locator("#import").click()
+                assert_labels_fit(page, "#modal-title")
+                page.locator("#close-modal").click()
+
     def test_signing_in_and_out_switches_language_with_the_account(self):
         from playwright.sync_api import expect
 
@@ -107,14 +152,22 @@ class BrowserTests(unittest.TestCase):
             nav.get_by_role("button", name="스타일", exact=True).click()
             page.locator("#form-mode").click()
             page.get_by_label("칼럼 수", exact=True).select_option("1")
+            page.get_by_label("수험자 정보 열 수").fill("3")
+            numbering = page.get_by_label("문제 번호 스타일")
+            expect(numbering).to_have_value("padded")
+            numbering.select_option("circled")
             page.get_by_text("여백과 간격", exact=True).click()
             page.get_by_label("위", exact=True).fill("23")
             page.locator("#ui-language").select_option("en")
             expect(page.get_by_label("Top", exact=True)).to_be_visible()
             expect(page.get_by_label("Top", exact=True)).to_have_value("23")
+            expect(page.get_by_label("Candidate field columns")).to_have_value("3")
+            expect(page.get_by_label("Question numbering")).to_have_value("circled")
             page.locator("#raw-mode").click()
             style = json.loads(page.locator("#raw-text").input_value())
             self.assertEqual(style["layout"]["columns"], 1)
+            self.assertEqual(style["layout"]["candidate_fields_columns"], 3)
+            self.assertEqual(style["layout"]["question_number_style"], "circled")
             self.assertEqual(style["margins_mm"]["top"], 23)
 
     def test_switch_language_preserves_drafts_and_print_language(self):
@@ -349,6 +402,75 @@ class BrowserTests(unittest.TestCase):
             expect(field.locator("math")).to_have_count(0)
             page.locator("#raw-mode").click()
             self.assertEqual(json.loads(page.locator("#raw-text").input_value())[0]["prompt"], code)
+
+    def test_floating_formatting_keeps_fields_in_place(self):
+        from playwright.sync_api import expect
+
+        with workspace_page(locale="en-US") as page:
+            page.get_by_role("navigation").get_by_role("button", name="Question bank").click()
+            next_field = page.get_by_label("Choice 2", exact=True)
+            for width in (320, 1024):
+                page.set_viewport_size({"width": width, "height": 760})
+                for label in ("Prompt", "Choice 1"):
+                    with self.subTest(width=width, field=label):
+                        field = page.get_by_role("group", name=f"{label} editor", exact=True)
+                        source = field.get_by_role("textbox")
+                        bar = field.locator(".format-palette")
+                        top = next_field.evaluate("el => el.getBoundingClientRect().top + scrollY")
+                        source.focus()
+                        expect(bar).to_be_visible()
+                        self.assertAlmostEqual(next_field.evaluate("el => el.getBoundingClientRect().top + scrollY"), top)
+                        box = bar.bounding_box()
+                        self.assertGreaterEqual(min(box["x"], box["y"]), 0)
+                        self.assertLessEqual(box["x"] + box["width"], width)
+                        self.assertLessEqual(box["y"] + box["height"], 760)
+                        source.press("Control+a")
+                        field.get_by_role("button", name="Bold", exact=True).click()
+                        field.get_by_role("button", name="Italic", exact=True).focus()
+                        page.keyboard.press("Escape")
+                        expect(bar).to_be_hidden()
+                        expect(source).to_be_focused()
+                        next_field.focus()
+                        expect(field.locator(".format-palette")).to_be_hidden()
+
+    def test_save_shortcut_from_source_styled_and_json_editors(self):
+        from playwright.sync_api import expect
+
+        with workspace_page(locale="en-US") as page:
+            title = page.get_by_label("Exam title", exact=True)
+            title.fill("Draft")
+            title.press("Control+s")
+            modal = page.locator("#modal")
+            expect(modal.get_by_role("heading", name="Sign in")).to_be_visible()
+            modal.get_by_role("button", name="Create an account").click()
+            modal.get_by_label("Username").fill("ShortcutWriter")
+            modal.get_by_label("Password (at least 8 characters)").fill("example-test-pass")
+            with page.expect_response(lambda r: r.url.endswith("/api/projects") and r.request.method == "POST"):
+                modal.get_by_role("button", name="Create account and sign in").click()
+            expect(page.locator("#save-state")).to_have_text("Saved")
+            field = page.get_by_role("group", name="Exam title editor", exact=True)
+            field.get_by_role("button", name="Styled", exact=True).click()
+            styled = field.get_by_role("textbox")
+            styled.press("End")
+            page.keyboard.insert_text(" two")
+            with page.expect_response(lambda r: "/api/projects/" in r.url and r.request.method == "PUT"):
+                styled.press("Meta+s")
+            expect(page.locator("#save-state")).to_have_text("Saved")
+            page.locator("#raw-mode").click()
+            raw = page.get_by_label("Raw JSON", exact=True)
+            meta = json.loads(raw.input_value())
+            self.assertEqual(meta["title"], "Draft two")
+            raw.fill("{")
+            raw.press("Control+s")
+            expect(page.locator("#raw-error")).to_be_visible()
+            expect(raw).to_have_value("{")
+            meta["title"] = "Final draft"
+            raw.fill(json.dumps(meta))
+            with page.expect_response(lambda r: "/api/projects/" in r.url and r.request.method == "PUT"):
+                raw.press("Control+s")
+            expect(page.locator("#save-state")).to_have_text("Saved")
+            page.reload()
+            expect(page.get_by_label("Exam title", exact=True)).to_have_value("Final draft")
 
     def test_workspace_editors_and_portable_filenames(self):
         from playwright.sync_api import expect

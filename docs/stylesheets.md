@@ -8,6 +8,7 @@ Pass a UTF-8 JSON stylesheet with `--style` for either output format. Include on
 
 ```json
 {
+  "layout": {"candidate_fields_columns": 3, "question_number_style": "circled"},
   "margins_mm": {"left": 22},
   "spacing_mm": {"questions": 8},
   "alignment": {"title": "center"},
@@ -23,7 +24,7 @@ exam-genor examples/science.meta.json examples/science.questions.jsonl --style e
 
 | Group | Settings and defaults | Effect |
 | --- | --- | --- |
-| `layout` | `columns` 2, `candidate_fields_position` `"top"` | Choose one or two columns. `choice_layout` defaults to `vertical`. Place candidate fields at the top of the first page or above its footer with `"bottom"`. |
+| `layout` | `columns` 2, `candidate_fields_columns` 2, `candidate_fields_position` `"top"` | Choose one or two question columns. Set the number of candidate fields per row independently using a positive integer that fits the page width with 6 mm between columns. Use `"bottom"` to place the fields above the first page’s footer. `choice_layout` defaults to `vertical`. |
 | `figures` | `width_percent` 100 | Default image width as a percentage of the question column. Each image can override it. |
 | `margins_mm` | `top` 17, `right` 17, `bottom` 19, `left` 17 | A4 page margins in millimeters. The bottom margin includes the footer. |
 | `spacing_mm` | `columns` 10, `questions` 6, `choices` 1.2, `answer_lines` 7 | Gutter between columns, gap between questions, gap between choices and height of each ruled answer row, in millimeters. |
@@ -31,6 +32,18 @@ exam-genor examples/science.meta.json examples/science.questions.jsonl --style e
 | `font_size_pt` | `title` 26, `body` 10 | Point sizes for the title and question text. Body size also applies to passages and choices. |
 | `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 | Six-digit hex color strings for text, accents, secondary labels, rules and the instruction panel. |
 | `show` | Field switches default to `true`, `column_divider` defaults to `false` | Select which fields and rules appear, as listed below. |
+
+## Question numbering
+
+Set `layout.question_number_style` to format the main question numbers on the exam, teacher key and student answer sheet. Circled numbers above 50 use a drawn circle around the decimal number.
+
+| Value | Printed numbers |
+| --- | --- |
+| `padded` (default) | 01, 02, …, 10 |
+| `plain` | 1, 2, …, 10 |
+| `parenthesized` | (1), (2), …, (10) |
+| `circled` | ①, ②, …, ⑩ |
+| `dotted` | 1., 2., …, 10. |
 
 ## Choose what appears
 

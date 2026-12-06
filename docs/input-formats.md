@@ -19,7 +19,7 @@ Save the metadata as a single UTF-8 JSON object. An empty object is valid. A mis
 }
 ```
 
-`candidate_fields` is an optional array of nonempty labels. Each label gets a writing line on the first page. Fields are placed left to right, two per row. Omitting the array or using `[]` produces no candidate fields. Use `"layout": {"candidate_fields_position": "bottom"}` in the stylesheet to place them below the question area. For an anonymous exam, use `"show": {"candidate_fields": false}` to hide the fields at either position.
+`candidate_fields` is an optional array of nonempty labels. Each label gets a writing line on the first page. Fields fill each row from left to right, with two fields per row by default. For example, `"layout": {"candidate_fields_position": "bottom", "candidate_fields_columns": 3}` prints three fields per row below the question area. Omitting the array or using `[]` produces no candidate fields. For an anonymous exam, use `"show": {"candidate_fields": false}` to hide them.
 
 `duration_minutes` is a positive integer. Title, organization, subject, date and instructions are strings. `language` accepts `ko` (default) or `en`. Use the desired display format for `date`.
 

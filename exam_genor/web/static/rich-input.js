@@ -85,7 +85,91 @@ function formatText(text, from, to, kind, marker) {
 }
 
 class RichInput extends HTMLElement {
+  constructor() {
+    super();
+    this.addEventListener("focusin", () => this.showTools());
+    this.addEventListener("focusout", (event) => {
+      if (!this.contains(event.relatedTarget)) this.hideTools();
+    });
+    this.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || this.palette.hidden) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.palette.contains(event.target)) {
+        if (this.view) this.view.focus();
+        else this.querySelector("textarea").focus();
+      }
+      this.hideTools();
+    });
+    this.addEventListener("click", () => {
+      if (this.contains(document.activeElement)) this.showTools();
+    });
+  }
+
+  showTools() {
+    const bar = this.palette;
+    if (!bar.hidden) return;
+    bar.hidden = false;
+    if (!bar.showPopover) return;
+    bar.showPopover();
+    const viewport = window.visualViewport;
+    const place = () => {
+      const box = this.getBoundingClientRect();
+      const left = viewport?.offsetLeft ?? 0,
+        top = viewport?.offsetTop ?? 0;
+      const right =
+        left + (viewport?.width ?? document.documentElement.clientWidth);
+      const bottom = top + (viewport?.height ?? window.innerHeight);
+      const gap = 6;
+      bar.style.maxWidth = Math.max(0, right - left - 2 * gap) + "px";
+      const height = bar.offsetHeight;
+      const below = bottom - box.bottom,
+        above = box.top - top;
+      const y =
+        below >= height + 2 * gap || below >= above
+          ? box.bottom + gap
+          : box.top - height - gap;
+      bar.style.top =
+        Math.max(top + gap, Math.min(y, bottom - height - gap)) + "px";
+      bar.style.left =
+        Math.max(
+          left + gap,
+          Math.min(box.left, right - bar.offsetWidth - gap),
+        ) + "px";
+    };
+    place();
+    // Observe only the active field, including scrolls inside a table and the mobile keyboard.
+    const events = new AbortController();
+    const options = { signal: events.signal, passive: true };
+    window.addEventListener("scroll", place, { ...options, capture: true });
+    window.addEventListener("resize", place, options);
+    viewport?.addEventListener("resize", place, options);
+    viewport?.addEventListener("scroll", place, options);
+    const size = new ResizeObserver(place);
+    size.observe(this);
+    size.observe(bar);
+    const visibility = new IntersectionObserver(([entry]) => {
+      bar.style.visibility = entry.isIntersecting ? "" : "hidden";
+    });
+    visibility.observe(this);
+    this.stopTracking = () => {
+      events.abort();
+      size.disconnect();
+      visibility.disconnect();
+    };
+  }
+
+  hideTools() {
+    if (!this.palette || this.palette.hidden) return;
+    this.stopTracking?.();
+    this.stopTracking = null;
+    this.palette.hidePopover?.();
+    this.palette.hidden = true;
+    this.palette.style.visibility = "";
+  }
+
   disconnectedCallback() {
+    this.hideTools();
     this.view?.destroy();
     this.view = null;
   }
@@ -243,25 +327,24 @@ export function richField(
     if (selection) source.setSelectionRange(selection.from, selection.to);
   }
   const modes = el("div", { class: "segments" }, rawButton, styleButton);
-  if (compact) {
-    root.append(
-      source,
-      host,
-      el("div", { class: "compact-tools" }, modes, actions),
-      error,
-    );
-    return root;
-  }
-  root.append(
-    el(
-      "div",
-      { class: "rich-heading" },
-      el("span", { class: "field-label" }, label),
-      modes,
-    ),
+  root.palette = el(
+    "div",
+    { class: "format-palette", popover: "manual", hidden: true },
+    compact ? modes : null,
     actions,
+  );
+  root.append(
+    compact
+      ? null
+      : el(
+          "div",
+          { class: "rich-heading" },
+          el("span", { class: "field-label" }, label),
+          modes,
+        ),
     source,
     host,
+    root.palette,
     error,
   );
   return root;

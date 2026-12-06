@@ -1038,6 +1038,22 @@ async function init() {
   };
   for (const [id, fn] of Object.entries(handlers))
     $(id).addEventListener("click", action(fn));
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey)
+        return;
+      if (
+        event.key.toLowerCase() !== "s" &&
+        !(event.code === "KeyS" && event.key === "ㄴ")
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat && !event.isComposing && !modal.open) $("save").click();
+    },
+    true,
+  );
   modal.addEventListener("close", () => {
     if (!rawChanged) draw();
   });

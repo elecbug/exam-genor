@@ -38,9 +38,11 @@ const choiceLayouts = () => [
 ];
 const styleLabels = () => ({
   choice_layout: t("Choice layout"),
+  question_number_style: t("Question numbering"),
   layout: t("Page layout"),
   columns: t("Columns"),
   candidate_fields_position: t("Candidate field position"),
+  candidate_fields_columns: t("Candidate field columns"),
   margins_mm: t("Margins (mm)"),
   top: t("Top"),
   right: t("Right"),
@@ -718,7 +720,7 @@ function questionPanel(c, q, title) {
       valueField(c, q, "rubric", t("Scoring rubric"), area),
     ),
     section(
-      t("Classification and print settings"),
+      t("Classification and layout"),
       fields(
         valueField(c, q, "id", t("Question ID")),
         valueField(c, q, "unit", t("Unit")),
@@ -990,6 +992,18 @@ function stylesForm(c) {
         });
       if (k === "choice_layout")
         return field(label, val, set, { choices: choiceLayouts() });
+      if (k === "question_number_style")
+        return field(label, val, set, {
+          choices: [
+            ["padded", t("Zero-padded · 01")],
+            ["plain", t("Plain · 1")],
+            ["parenthesized", t("Parentheses · (1)")],
+            ["circled", t("Circled · ①")],
+            ["dotted", t("Period · 1.")],
+          ],
+        });
+      if (k === "candidate_fields_columns")
+        return field(label, val, set, { type: "number", min: 1, step: 1 });
       if (k === "candidate_fields_position")
         return field(label, val, set, {
           choices: [
@@ -1030,6 +1044,8 @@ function stylesForm(c) {
           "columns",
           "choice_layout",
           "candidate_fields_position",
+          "candidate_fields_columns",
+          "question_number_style",
         ]),
         ...controls("figures"),
       ),
