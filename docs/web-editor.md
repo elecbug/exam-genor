@@ -23,6 +23,8 @@ Set **Written workspace (mm)** under **Style → Margins and spacing** to reserv
 
 In **Selection**, choose a range, a random draw or a quota under **Question selection**. **Check selection** shows the resulting question count and score. Under **Exam forms**, choose how many forms to generate and whether to shuffle questions and choices. The web editor uses seed 17 when the seed field is empty.
 
+At the bottom of **Selection**, enter a **Selection name** under **Saved selections** and choose **Save current settings**. Each entry stores this project's selection and output settings together with its quota blueprint or selected manifest. Choose **Apply** to restore a copy. To update an entry, save again with the same name and confirm. Saving or deleting an entry while signed in saves the current project to your account. As a guest, export the full project to keep the list.
+
 **Preview** shows the printed pages, starting with form A for a batch. Use **−** and **+** to zoom from 50% to 250%, or click the percentage to fit the page. **Generate exam → Generate and download** produces a PDF, a ZIP of PNG pages or a ZIP of the selected documents. To reprint a form, open the original bank, select **Replay a manifest** under **Question selection**, then choose that form’s manifest from the ZIP.
 
 For a blank paper, use an empty bank with **All questions**. If assembly fails, the preview shows a blank form and the reason. Correct the input to download the exam.
@@ -40,7 +42,7 @@ For a blank paper, use an empty bank with **All questions**. If assembly fails, 
 | Selection blueprint | `<title>.blueprint.json` |
 | Output settings | `<title>.settings.json` |
 
-A full project contains the metadata, questions, stylesheet, blueprint, output settings and Base64-encoded images.
+A full project contains the metadata, questions, stylesheet, blueprint, output settings, saved selections and Base64-encoded images.
 
 ## Projects and style templates
 

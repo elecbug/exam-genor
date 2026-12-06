@@ -84,6 +84,16 @@ def project_data(data):
     for key in ("metadata", "style", "settings", "blueprint", "figures"):
         if not isinstance(data.get(key), dict):
             abort(400, t("{key} must be a JSON object.", key=key))
+    presets = data.get("selection_presets", [])
+    if not isinstance(presets, list):
+        abort(400, t("Each saved selection needs a unique name, settings and a blueprint."))
+    names = set()
+    for preset in presets:
+        name = preset.get("name") if isinstance(preset, dict) else None
+        if (not isinstance(name, str) or not name.strip() or name.strip() in names
+                or not isinstance(preset.get("settings"), dict) or not isinstance(preset.get("blueprint"), dict)):
+            abort(400, t("Each saved selection needs a unique name, settings and a blueprint."))
+        names.add(name.strip())
     bank = data.get("questions")
     if not isinstance(bank, list) or len(bank) > 500 or not all(isinstance(q, dict) for q in bank):
         abort(400, t("The question bank must be an array of up to 500 questions."))

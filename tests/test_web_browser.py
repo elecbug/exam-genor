@@ -246,6 +246,104 @@ class BrowserTests(unittest.TestCase):
             page.locator("#raw-mode").click()
             self.assertNotIn("work_space_mm", json.loads(page.locator("#raw-text").input_value())[1])
 
+    def test_saved_selections_restore_settings_and_blueprint_after_reload(self):
+        from playwright.sync_api import expect
+
+        with workspace_page(locale="en-US") as page:
+            page.on("dialog", lambda dialog: dialog.accept())
+            page.locator("#account").click()
+            modal = page.locator("#modal")
+            modal.get_by_role("button", name="Create an account").click()
+            modal.get_by_label("Username").fill("PresetWriter")
+            modal.get_by_label("Password (at least 8 characters)").fill("example-test-pass")
+            modal.get_by_role("button", name="Create account and sign in").click()
+            expect(page.locator("#account")).to_have_text("PresetWriter")
+
+            selection = page.get_by_role("navigation").get_by_role("button", name="Selection")
+            selection.click()
+            page.locator("#raw-mode").click()
+            raw = page.locator("#raw-text")
+            original = {"settings": {"mode": "blueprint", "seed": 31, "forms": 2, "shuffle_choices": False,
+                                     "document": "answer-sheet", "format": "png", "dpi": 90},
+                        "blueprint": {"quotas": [{"count": 1, "match": {}}]}}
+            raw.fill(json.dumps(original))
+            name = page.get_by_label("Selection name", exact=True)
+            save = page.get_by_role("button", name="Save current settings")
+            name.fill("Short quiz")
+            with page.expect_response(lambda r: r.url.endswith("/api/projects") and r.status == 201):
+                save.click()
+            row = page.get_by_role("listitem").filter(has_text="Short quiz")
+            expect(row).to_be_visible()
+
+            page.locator("#form-mode").click()
+            page.get_by_label("Random seed", exact=True).fill("77")
+            page.get_by_label("Question count", exact=True).fill("2")
+            name.fill("Long quiz")
+            with page.expect_response(lambda r: "/api/projects/" in r.url and r.request.method == "PUT" and r.ok):
+                save.click()
+            row.get_by_role("button", name="Apply").click()
+            expect(page.get_by_label("Question count", exact=True)).to_have_value("1")
+            page.locator("#raw-mode").click()
+            self.assertEqual(json.loads(raw.input_value()), original)
+            raw.fill("{")
+            name.fill("Invalid")
+            save.click()
+            expect(page.locator("#raw-error")).to_be_visible()
+            self.assertEqual(page.get_by_role("listitem").filter(has_text="Invalid").count(), 0)
+            raw.fill(json.dumps(original))
+            page.locator("#form-mode").click()
+
+            page.reload()
+            selection.click()
+            row.get_by_role("button", name="Apply").click()
+            expect(page.get_by_label("Random seed", exact=True)).to_have_value("31")
+            second = page.get_by_role("listitem").filter(has_text="Long quiz")
+            second.get_by_role("button", name="Apply").click()
+            expect(page.get_by_label("Question count", exact=True)).to_have_value("2")
+            page.get_by_label("Random seed", exact=True).fill("81")
+            name.fill("Long quiz")
+            with page.expect_response(lambda r: "/api/projects/" in r.url and r.request.method == "PUT" and r.ok):
+                save.click()
+            with page.expect_response(lambda r: "/api/projects/" in r.url and r.request.method == "PUT" and r.ok):
+                row.get_by_role("button", name="Delete “Short quiz”").click()
+            page.reload()
+            selection.click()
+            expect(row).to_have_count(0)
+            second.get_by_role("button", name="Apply").click()
+            expect(page.get_by_label("Random seed", exact=True)).to_have_value("81")
+
+    def test_guest_saved_selection_survives_full_project_export_and_import(self):
+        from playwright.sync_api import expect
+
+        with workspace_page() as page:
+            page.on("dialog", lambda dialog: dialog.accept())
+            selection = page.get_by_role("navigation").get_by_role("button", name="출제 설정")
+            selection.click()
+            page.get_by_label("문항 선택").select_option("range")
+            page.get_by_label("범위", exact=True).fill("1,3")
+            page.get_by_label("설정 이름").fill("홀수")
+            page.get_by_role("button", name="현재 설정 저장").click()
+            page.get_by_label("문항 선택").select_option("all")
+            modal = page.locator("#modal")
+            page.locator("#export").click()
+            with page.expect_download() as download:
+                modal.get_by_role("button", name="내려받기", exact=True).click()
+            contents = download.value.path().read_bytes()
+            saved, = json.loads(contents)["selection_presets"]
+            self.assertEqual(saved["name"], "홀수")
+            self.assertEqual(saved["settings"]["range"], "1,3")
+            page.reload()
+            selection.click()
+            expect(page.get_by_role("heading", name="저장된 출제 설정")).to_be_visible()
+            expect(page.get_by_text("홀수", exact=True)).to_have_count(0)
+            page.locator("#import").click()
+            modal.locator('input[type="file"]').set_input_files({
+                "name": "quiz.project.json", "mimeType": "application/json", "buffer": contents})
+            modal.get_by_role("button", name="불러오기", exact=True).click()
+            selection.click()
+            page.get_by_role("listitem").filter(has_text="홀수").get_by_role("button", name="적용").click()
+            expect(page.get_by_label("범위", exact=True)).to_have_value("1,3")
+
     def test_switch_language_preserves_drafts_and_print_language(self):
         from playwright.sync_api import expect
 

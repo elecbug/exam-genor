@@ -504,6 +504,26 @@ textarea {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.preset-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.preset-form > input {
+  flex: 1 1 12rem;
+}
+.preset-list {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.preset-name {
+  flex: 1;
+  min-width: 0;
+}
 .number {
   font: 600 0.83rem/1.5 monospace;
   color: var(--green);

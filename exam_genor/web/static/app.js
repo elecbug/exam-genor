@@ -1,5 +1,5 @@
 import { t, setLanguage } from "./i18n.js";
-import { el, btn, field, fields, panel, icons, icon, saveFile } from "./ui.js";
+import { el, btn, field, fields, heading, panel, icons, icon, saveFile } from "./ui.js";
 import { tabs, drawForm, outputFields, docNames } from "./forms.js";
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +17,7 @@ let account = null,
   dirty = false,
   editVersion = 0,
   workspaceVersion = 0,
-  saveBusy = false;
+  pendingSave = null;
 let pages = [],
   page = 0,
   previewZoom = 100,
@@ -100,6 +100,9 @@ async function api(path, method = "GET", data, signal) {
   }
   return response;
 }
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 function shape(p) {
   if (
     !p ||
@@ -109,8 +112,16 @@ function shape(p) {
   )
     throw Error(t("Check the project format and question bank array."));
   for (const k of ["metadata", "style", "settings", "blueprint", "figures"])
-    if (!p[k] || typeof p[k] !== "object" || Array.isArray(p[k]))
+    if (!isObject(p[k]))
       throw Error(t("{key} must be an object.", { key: k }));
+  if ("selection_presets" in p) {
+    const presets = p.selection_presets;
+    if (!Array.isArray(presets) || presets.some((item) =>
+      !isObject(item) || typeof item.name !== "string" || !item.name.trim() ||
+      !isObject(item.settings) || !isObject(item.blueprint)) ||
+      new Set(presets.map(item => item.name.trim())).size !== presets.length)
+      throw Error(t("Each saved selection needs a unique name, settings and a blueprint."));
+  }
   if (p.metadata.title != null && typeof p.metadata.title !== "string")
     throw Error(t("The exam title must be a string."));
   return p;
@@ -137,10 +148,13 @@ function updateHeader() {
   if (q) q.textContent = project.questions.length;
   if (f) f.textContent = Object.keys(project.figures).length;
 }
-function touch() {
+function markDirty() {
   dirty = true;
   editVersion++;
   updateHeader();
+}
+function touch() {
+  markDirty();
   schedulePreview();
 }
 function ctx() {
@@ -244,9 +258,7 @@ function draw() {
       value: JSON.stringify(rawValue(), null, 2),
       oninput: () => {
         rawChanged = true;
-        dirty = true;
-        editVersion++;
-        updateHeader();
+        markDirty();
       },
     });
     editor.replaceChildren(
@@ -279,7 +291,59 @@ function draw() {
     for (const d of editor.querySelectorAll("details"))
       if (open.has(d.querySelector("summary").textContent)) d.open = true;
   }
+  if (tab === "selection") editor.append(savedSelectionsPanel());
   icons(editor);
+}
+
+function savedSelectionsPanel() {
+  const presets = project.selection_presets ?? [];
+  const name = el("input", {
+    required: true, placeholder: t("Selection name"), "aria-label": t("Selection name"),
+    "data-draft": "selection-name",
+  });
+  async function saveList(next) {
+    project.selection_presets = next;
+    markDirty();
+    draw();
+    if (account) await save();
+    else note(t("Save or export the project to keep this list."));
+  }
+  const form = el("form", { class: "preset-form" }, name,
+    el("button", { type: "submit", class: "btn" }, icon("save"), t("Save current settings")));
+  form.addEventListener("submit", action(async (event) => {
+    event.preventDefault();
+    const title = name.value.trim();
+    if (!title) {
+      name.value = "";
+      name.reportValidity();
+      return;
+    }
+    if (!commitRaw()) return;
+    const index = presets.findIndex(item => item.name.trim() === title);
+    if (index >= 0 && !confirm(t("Replace the saved selection “{name}”?", { name: title }))) return;
+    const snapshot = { name: title, ...structuredClone(rawValue()) };
+    const next = [...presets];
+    if (index < 0) next.push(snapshot);
+    else next[index] = snapshot;
+    await saveList(next);
+  }));
+  const rows = presets.map((item) => el("li", { class: "list-item" },
+    el("span", { class: "truncate preset-name", title: item.name }, item.name),
+    btn(t("Apply"), () => {
+      if (!commitRaw()) return;
+      project.settings = structuredClone(item.settings);
+      project.blueprint = structuredClone(item.blueprint);
+      touch();
+      draw();
+      note(t("Applied “{name}”.", { name: item.name }));
+    }, "check"),
+    btn(t("Delete “{name}”", { name: item.name }), action(async () => {
+      if (!commitRaw() || !confirm(t("Delete the saved selection “{name}”?", { name: item.name }))) return;
+      await saveList(presets.filter(other => other !== item));
+    }), "trash", "icon-button"),
+  ));
+  return panel(heading(t("Saved selections"), "sliders"), form,
+    rows.length ? el("ul", { class: "preset-list", "aria-label": t("Saved selections") }, ...rows) : null);
 }
 function updateZoomControls() {
   const has = pages.length > 0;
@@ -339,16 +403,15 @@ function schedulePreview(delay = 950) {
   $("preview-note").textContent = t("Updating preview…");
   previewTimer = setTimeout(() => preview(version), delay);
 }
+function requestRender(action, options = {}, signal) {
+  const { selection_presets, ...activeProject } = project;
+  return api("render/" + action, "POST", { project: activeProject, ...options }, signal);
+}
 async function preview(version) {
   requestController?.abort();
   requestController = new AbortController();
   try {
-    const response = await api(
-      "render/preview",
-      "POST",
-      { project, allow_blank: true },
-      requestController.signal,
-    );
+    const response = await requestRender("preview", { allow_blank: true }, requestController.signal);
     const result = await response.json();
     if (version !== previewVersion) return;
     pages = result.pages;
@@ -491,13 +554,25 @@ function authDialog(after, register = false) {
   name.focus();
 }
 async function save() {
-  if (!commitRaw() || saveBusy) return;
+  if (!commitRaw()) return;
+  if (pendingSave) {
+    const workspace = workspaceVersion;
+    await pendingSave;
+    if (workspace === workspaceVersion && dirty && account) return save();
+    return;
+  }
   if (!account) {
     authDialog(save);
     return;
   }
-  saveBusy = true;
   $("save").disabled = true;
+  pendingSave = persistProject().finally(() => {
+    pendingSave = null;
+    $("save").disabled = false;
+  });
+  return pendingSave;
+}
+async function persistProject() {
   const version = editVersion,
     workspace = workspaceVersion;
   try {
@@ -519,9 +594,6 @@ async function save() {
   } catch (error) {
     if (error.status === 401) authDialog(save);
     else throw error;
-  } finally {
-    saveBusy = false;
-    $("save").disabled = false;
   }
 }
 async function projects() {
@@ -851,7 +923,7 @@ async function verify() {
     t("Selection results"),
     el("p", { class: "muted" }, t("Checking…")),
   );
-  const r = await (await api("render/check", "POST", { project })).json();
+  const r = await (await requestRender("check")).json();
   const list = r.questions.map((q) =>
     el(
       "li",
@@ -893,7 +965,7 @@ function generate() {
       try {
         const name = baseName(),
           kind = project.settings.document || "exam";
-        const r = await api("render/download", "POST", { project });
+        const r = await requestRender("download");
         const blob = await r.blob();
         saveFile(
           blob,
