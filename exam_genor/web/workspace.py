@@ -89,8 +89,6 @@ def project_data(data):
         abort(400, t("The question bank must be an array of up to 500 questions."))
     if data["metadata"].get("title") is not None and not isinstance(data["metadata"]["title"], str):
         abort(400, t("The exam title must be a string."))
-    if len(data["figures"]) > 100:
-        abort(400, t("A project can contain up to 100 images."))
     for name, encoded in data["figures"].items():
         if (not name.strip() or len(name.encode()) > 255 or name in (".", "..") or "\0" in name
                 or PureWindowsPath(name).name != name or not isinstance(encoded, str)):

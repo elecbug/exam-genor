@@ -55,6 +55,24 @@ class WebTests(unittest.TestCase):
         self.assertEqual(restarted.get(path).json["project"], self.sample)
         self.assertEqual(restarted.delete(path, json={"revision": 2}, headers=self.headers).status_code, 200)
 
+    def test_project_with_more_than_100_images_round_trips_and_renders(self):
+        image = self.sample["figures"]["moon-phases.svg"]
+        figures = {f"diagram-{i}.svg": image for i in range(1, 102)}
+        self.sample["figures"] = figures
+        self.sample["questions"] = [{"prompt": "Label the diagram.", "figures": ["diagram-101.svg"]}]
+        self.register("Illustrator")
+        created = self.post("projects", {"project": self.sample})
+        self.assertEqual(created.status_code, 201, created.json)
+        saved = self.client.get("/api/projects/" + created.json["id"]).json["project"]
+        self.assertEqual(saved["figures"], figures)
+        preview = self.post("render/preview", {"project": saved})
+        self.assertEqual(preview.status_code, 200)
+        self.assertFalse(preview.json["warning"])
+        self.assertTrue(base64.b64decode(preview.json["pages"][0]).startswith(b"\x89PNG"))
+        pdf = self.post("render/download", {"project": saved})
+        self.assertEqual(pdf.status_code, 200)
+        self.assertTrue(pdf.data.startswith(b"%PDF"))
+
     def test_download_preview_and_check_use_the_generator(self):
         self.sample["settings"].update(mode="range", range="1,4")
         data = {"project": self.sample}

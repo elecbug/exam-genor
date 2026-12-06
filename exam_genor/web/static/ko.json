@@ -358,7 +358,6 @@
   "Enter valid JSON values.": "올바른 JSON 값으로 작성하세요.",
   "{key} must be a JSON object.": "{key} 항목은 JSON 객체여야 합니다.",
   "The question bank must be an array of up to 500 questions.": "문제은행은 최대 500개 문항의 배열이어야 합니다.",
-  "A project can contain up to 100 images.": "이미지는 프로젝트당 100개까지 사용할 수 있습니다.",
   "The image filename or data is invalid.": "이미지 파일명 또는 데이터가 올바르지 않습니다.",
   "{name} is not a valid Base64 image.": "{name}: 올바른 Base64 이미지가 아닙니다.",
   "{key} must be an integer between {minimum} and {maximum}.": "{key}: {minimum}~{maximum} 사이의 정수가 필요합니다.",
