@@ -39,6 +39,7 @@ const choiceLayouts = () => [
 const styleLabels = () => ({
   choice_layout: t("Choice layout"),
   question_number_style: t("Question numbering"),
+  choice_number_style: t("Choice numbering"),
   layout: t("Page layout"),
   columns: t("Columns"),
   candidate_fields_position: t("Candidate field position"),
@@ -992,7 +993,7 @@ function stylesForm(c) {
         });
       if (k === "choice_layout")
         return field(label, val, set, { choices: choiceLayouts() });
-      if (k === "question_number_style")
+      if (k === "question_number_style" || k === "choice_number_style")
         return field(label, val, set, {
           choices: [
             ["padded", t("Zero-padded · 01")],
@@ -1046,6 +1047,7 @@ function stylesForm(c) {
           "candidate_fields_position",
           "candidate_fields_columns",
           "question_number_style",
+          "choice_number_style",
         ]),
         ...controls("figures"),
       ),

@@ -140,6 +140,8 @@ class BrowserTests(unittest.TestCase):
                             }""")
                             self.assertEqual(bounds, [width, True, True, []])
             first = page.get_by_label("선택지 1", exact=True)
+            self.assertFalse(page.locator(".choice-row").evaluate_all(
+                "rows => rows.some(row => row.innerText.split(/\\s+/).includes('null'))"))
             first.fill("Edited choice")
             first.press("Control+a")
             first.press("Control+b")
@@ -156,6 +158,9 @@ class BrowserTests(unittest.TestCase):
             numbering = page.get_by_label("문제 번호 스타일")
             expect(numbering).to_have_value("padded")
             numbering.select_option("circled")
+            choice_numbering = page.get_by_label("선지 번호 스타일")
+            expect(choice_numbering).to_have_value("parenthesized")
+            choice_numbering.select_option("dotted")
             page.get_by_text("여백과 간격", exact=True).click()
             page.get_by_label("위", exact=True).fill("23")
             page.locator("#ui-language").select_option("en")
@@ -163,11 +168,13 @@ class BrowserTests(unittest.TestCase):
             expect(page.get_by_label("Top", exact=True)).to_have_value("23")
             expect(page.get_by_label("Candidate field columns")).to_have_value("3")
             expect(page.get_by_label("Question numbering")).to_have_value("circled")
+            expect(page.get_by_label("Choice numbering")).to_have_value("dotted")
             page.locator("#raw-mode").click()
             style = json.loads(page.locator("#raw-text").input_value())
             self.assertEqual(style["layout"]["columns"], 1)
             self.assertEqual(style["layout"]["candidate_fields_columns"], 3)
             self.assertEqual(style["layout"]["question_number_style"], "circled")
+            self.assertEqual(style["layout"]["choice_number_style"], "dotted")
             self.assertEqual(style["margins_mm"]["top"], 23)
 
     def test_switch_language_preserves_drafts_and_print_language(self):

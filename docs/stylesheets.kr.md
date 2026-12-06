@@ -8,7 +8,7 @@ PDF·PNG 모두 `--style`로 UTF-8 JSON 파일을 전달합니다. 바꾸려는 
 
 ```json
 {
-  "layout": {"candidate_fields_columns": 3, "question_number_style": "circled"},
+  "layout": {"candidate_fields_columns": 3, "question_number_style": "dotted", "choice_number_style": "circled"},
   "margins_mm": {"left": 22},
   "spacing_mm": {"questions": 8},
   "alignment": {"title": "center"},
@@ -33,15 +33,15 @@ exam-genor examples/science.meta.json examples/science.questions.jsonl --style e
 | `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 | 본문, 강조, 보조 글자, 구분선과 안내문 배경 색상(6자리 16진수) |
 | `show` | `column_divider` 기본 `false`, 나머지 기본 `true` | 아래 표의 항목별 표시 여부 |
 
-## 문제 번호 스타일
+## 문제와 선지 번호 스타일
 
-`layout.question_number_style`로 시험지·교사용 정답지·학생용 답안지에 인쇄할 문제 번호의 모양을 정합니다. 원문자 형식에서 51번부터는 숫자 둘레에 원을 그립니다.
+`layout.question_number_style`로 문제 번호를, `layout.choice_number_style`로 객관식 선지 번호를 지정합니다. 위 예시에서는 문제 번호가 `1.`, 선지 번호가 ①, ②, ③으로 인쇄됩니다. 교사용 정답지의 정답 번호와 학생용 답안지의 표시 칸에도 선지 번호 스타일을 적용합니다. 선지 순서를 섞은 시험지도 같은 설정을 따릅니다. 원문자 형식에서 51번부터는 숫자 둘레에 원을 그립니다.
 
 | 값 | 인쇄되는 번호 |
 | --- | --- |
-| `padded` (기본값) | 01, 02, …, 10 |
+| `padded` (문제 기본값) | 01, 02, …, 10 |
 | `plain` | 1, 2, …, 10 |
-| `parenthesized` | (1), (2), …, (10) |
+| `parenthesized` (선지 기본값) | (1), (2), …, (10) |
 | `circled` | ①, ②, …, ⑩ |
 | `dotted` | 1., 2., …, 10. |
 

@@ -6,11 +6,12 @@ import sys
 from .bank import CHOICE_LAYOUTS, ExamError, read_json_object
 
 
-QUESTION_NUMBER_STYLES = ("padded", "plain", "parenthesized", "circled", "dotted")
+NUMBER_STYLES = ("padded", "plain", "parenthesized", "circled", "dotted")
 
 DEFAULT_STYLE = {
     "layout": {"columns": 2, "choice_layout": "vertical", "candidate_fields_position": "top",
-               "candidate_fields_columns": 2, "question_number_style": "padded"},
+               "candidate_fields_columns": 2, "question_number_style": "padded",
+               "choice_number_style": "parenthesized"},
     "figures": {"width_percent": 100},
     "margins_mm": {"top": 17, "right": 17, "bottom": 19, "left": 17},
     "spacing_mm": {"columns": 10, "questions": 6, "choices": 1.2, "answer_lines": 7},
@@ -36,9 +37,9 @@ def _validate_value(group, key, value, location):
     elif group == "layout" and key == "choice_layout":
         if value not in CHOICE_LAYOUTS:
             raise ExamError(f"{location} must be one of {', '.join(CHOICE_LAYOUTS)}")
-    elif group == "layout" and key == "question_number_style":
-        if value not in QUESTION_NUMBER_STYLES:
-            raise ExamError(f"{location} must be one of {', '.join(QUESTION_NUMBER_STYLES)}")
+    elif group == "layout" and key in ("question_number_style", "choice_number_style"):
+        if value not in NUMBER_STYLES:
+            raise ExamError(f"{location} must be one of {', '.join(NUMBER_STYLES)}")
     elif group == "layout" and key == "candidate_fields_columns":
         if type(value) is not int or value < 1:
             raise ExamError(f"{location} must be a positive integer")

@@ -48,6 +48,29 @@ class StyleTests(unittest.TestCase):
                     self.assertIn(last, words)
 
     @unittest.skipUnless(shutil.which("pdftotext"), "PDF numbering check requires pdftotext")
+    def test_choice_number_styles_match_exam_key_and_sheet(self):
+        choices = ["Red", "Blue", "Green"]
+        self.bank.write_text(json.dumps({"prompt": "Pick", "choices": choices, "answer": [1, 3]}))
+        for kind, labels in ((None, ["(1)", "(2)", "(3)"]), ("padded", ["01", "02", "03"]),
+                             ("circled", ["①", "②", "③"]), ("plain", ["1", "2", "3"]),
+                             ("dotted", ["1.", "2.", "3."])):
+            with self.subTest(kind=kind):
+                layout = {"question_number_style": "dotted", "choice_layout": "auto"}
+                if kind:
+                    layout["choice_number_style"] = kind
+                self.style.write_text(json.dumps({"layout": layout}))
+                files = generate_exam(self.meta, self.bank, self.root / (kind or "default"), style_path=self.style,
+                                      document="bundle")
+                exam, key, sheet = [" ".join(subprocess.check_output(
+                    ["pdftotext", "-layout", str(path), "-"]).decode().split()) for path in files]
+                self.assertIn("1. Pick", exam)
+                for label, choice in zip(labels, choices):
+                    self.assertIn(f"{label} {choice}", exam)
+                self.assertIn("1. Pick", key)
+                self.assertIn(f"Answer {labels[0]}, {labels[2]}", key)
+                self.assertIn("1. " + " ".join(labels), sheet)
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "PDF numbering check requires pdftotext")
     def test_circled_question_numbers_past_unicode_range(self):
         self.bank.write_text("\n".join(json.dumps({"prompt": f"Item{i}", "answer_lines": 0})
                                       for i in range(1, 101)), encoding="utf-8")
@@ -256,6 +279,7 @@ class StyleTests(unittest.TestCase):
             ({"colors": {"accent": "blue"}}, "colors.accent"),
             ({"layout": {"candidate_fields_columns": 0}}, "layout.candidate_fields_columns"),
             ({"layout": {"question_number_style": "oval"}}, "layout.question_number_style"),
+            ({"layout": {"choice_number_style": "oval"}}, "layout.choice_number_style"),
             ({"layout": {"candidate_fields_columns": 1.5}}, "layout.candidate_fields_columns"),
             ({"layout": {"candidate_fields_columns": True}}, "layout.candidate_fields_columns"),
             ({"layout": {"candidate_fields_columns": 1000}}, "layout.candidate_fields_columns"),

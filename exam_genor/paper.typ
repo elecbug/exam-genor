@@ -216,21 +216,22 @@
 }
 
 #let parts-for(entries) = entries.map(b => (body: rich-content(b), keep: b.keep_with_next, gap: 1.8mm))
-#let question-patterns = (plain: "1", parenthesized: "(1)", circled: "①", dotted: "1.")
-#let question-label(n) = {
-  let kind = style.layout.question_number_style
+#let number-patterns = (plain: "1", parenthesized: "(1)", circled: "①", dotted: "1.")
+#let number-label(kind, n) = {
   if kind == "padded" {
     if n < 10 { "0" + str(n) } else { str(n) }
   } else if kind == "circled" and n > 50 {
     // Unicode provides circled decimal characters through 50.
     let digits = str(n)
     let radius = 0.2em * digits.len() + 0.06em
-    box(baseline: -0.18em, circle(radius: radius, inset: 0pt, stroke: 0.04em + accent,
+    context box(baseline: -0.18em, circle(radius: radius, inset: 0pt, stroke: 0.04em + text.fill,
       align(center + horizon, text(size: 0.56em, top-edge: "cap-height", bottom-edge: "baseline", digits))))
   } else {
-    numbering(question-patterns.at(kind), n)
+    numbering(number-patterns.at(kind), n)
   }
 }
+#let question-label = number-label.with(style.layout.question_number_style)
+#let choice-label = number-label.with(style.layout.choice_number_style)
 #let score(points) = if show-field.points and points != none {
   let unit = if ko { "점" } else if points == 1 { " pt" } else { " pts" }
   [~#box(text(size: 0.9em, fill: muted, "(" + str(points) + unit + ")"))]
@@ -239,6 +240,7 @@
 #let choice-parts(q, width) = {
   let choices = q.choices
   if choices.len() == 0 { return () }
+  let marker(n) = text(size: 9pt, fill: accent, choice-label(n))
   let mode = if q.choice_layout == none { style.layout.choice_layout } else { q.choice_layout }
   let count = 1
   if mode == "two-column" { count = calc.min(2, choices.len()) }
@@ -256,7 +258,7 @@
           } else { b.figure.at("width_mm", default: 32) * 1mm }
         content-width = calc.max(content-width, preferred)
       }
-      widest = calc.max(widest, content-width + measure(numbering("(1)", i + 1)).width + 3mm)
+      widest = calc.max(widest, content-width + measure(marker(i + 1)).width + 3mm)
     }
     if widest * choices.len() + 3mm * (choices.len() - 1) <= width { count = choices.len() }
     else if widest * 2 + 3mm <= width { count = 2 }
@@ -267,10 +269,11 @@
     let cell-width = (width - (count - 1) * 3mm) / count
     for i in range(start, calc.min(start + count, choices.len())) {
       let c = choices.at(i)
+      let label = marker(i + 1)
       cells.push(grid(columns: (auto, 1fr), gutter: 1.8mm,
-        text(size: 9pt, fill: accent, numbering("(1)", i + 1)),
+        label,
         aligned(style.alignment.choices, {
-          if c.text != "" { prose(c.text, limit: calc.max(1pt, cell-width - measure(numbering("(1)", i + 1)).width - 2mm)) }
+          if c.text != "" { prose(c.text, limit: calc.max(1pt, cell-width - measure(label).width - 2mm)) }
           print-parts(parts-for(c.blocks))
         })))
     }
@@ -326,7 +329,7 @@
     if q.id != "" { [ #text(size: 8pt, fill: muted, "[" + q.id + "]")] }
     v(1.8mm)
     let answer = if q.answer == none { if ko { "미입력" } else { "Not provided" } }
-      else if type(q.answer) == array { q.answer.map(i => numbering("(1)", i)).join(", ") }
+      else if type(q.answer) == array { q.answer.map(choice-label).join(", ") }
       else { prose(q.answer) }
     if q.answer != none or q.subquestions.len() == 0 {
       text(weight: "bold", if ko { "정답  " } else { "Answer  " }); text(answer)
@@ -334,7 +337,7 @@
     if q.explanation != "" { v(1mm); text(if ko { "해설  " } else { "Explanation  " }); prose(q.explanation) }
     if q.rubric != "" { v(1mm); text(if ko { "채점 기준  " } else { "Rubric  " }); prose(q.rubric) }
   } else if q.choices.len() > 0 {
-    for i in range(q.choices.len()) { text(numbering("(1)", i + 1)); h(3mm, weak: true) }
+    for i in range(q.choices.len()) { text(choice-label(i + 1)); h(3mm, weak: true) }
   } else if q.subquestions.len() == 0 or q.answer_lines > 0 {
     for _ in range(calc.max(1, q.answer_lines)) {
       block(width: 100%, height: style.spacing_mm.answer_lines * 1mm, stroke: (bottom: 0.45pt + rule))[]

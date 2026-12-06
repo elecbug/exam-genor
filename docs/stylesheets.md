@@ -8,7 +8,7 @@ Pass a UTF-8 JSON stylesheet with `--style` for either output format. Include on
 
 ```json
 {
-  "layout": {"candidate_fields_columns": 3, "question_number_style": "circled"},
+  "layout": {"candidate_fields_columns": 3, "question_number_style": "dotted", "choice_number_style": "circled"},
   "margins_mm": {"left": 22},
   "spacing_mm": {"questions": 8},
   "alignment": {"title": "center"},
@@ -33,15 +33,15 @@ exam-genor examples/science.meta.json examples/science.questions.jsonl --style e
 | `colors` | `text` #192c32, `accent` #245850, `muted` #4f6265, `rule` #afbfbe, `instruction_background` #f0f5f3 | Six-digit hex color strings for text, accents, secondary labels, rules and the instruction panel. |
 | `show` | Field switches default to `true`, `column_divider` defaults to `false` | Select which fields and rules appear, as listed below. |
 
-## Question numbering
+## Question and choice numbering
 
-Set `layout.question_number_style` to format the main question numbers on the exam, teacher key and student answer sheet. Circled numbers above 50 use a drawn circle around the decimal number.
+Set `layout.question_number_style` for main questions and `layout.choice_number_style` for multiple-choice options. The example above labels the first question `1.` and its choices ①, ② and ③. The teacher key uses the choice style for correct answers, and the student answer sheet uses it for marking positions. The same settings apply to shuffled forms. Circled numbers above 50 use a drawn circle around the decimal number.
 
 | Value | Printed numbers |
 | --- | --- |
-| `padded` (default) | 01, 02, …, 10 |
+| `padded` (question default) | 01, 02, …, 10 |
 | `plain` | 1, 2, …, 10 |
-| `parenthesized` | (1), (2), …, (10) |
+| `parenthesized` (choice default) | (1), (2), …, (10) |
 | `circled` | ①, ②, …, ⑩ |
 | `dotted` | 1., 2., …, 10. |
 

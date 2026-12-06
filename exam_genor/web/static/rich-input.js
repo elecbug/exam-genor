@@ -333,19 +333,11 @@ export function richField(
     compact ? modes : null,
     actions,
   );
-  root.append(
-    compact
-      ? null
-      : el(
-          "div",
-          { class: "rich-heading" },
-          el("span", { class: "field-label" }, label),
-          modes,
-        ),
-    source,
-    host,
-    root.palette,
-    error,
-  );
+  if (!compact) {
+    root.append(
+      el("div", { class: "rich-heading" }, el("span", { class: "field-label" }, label), modes),
+    );
+  }
+  root.append(source, host, root.palette, error);
   return root;
 }
